@@ -39,3 +39,6 @@ docs/*.bkp
 
 # --- Kubernetes: parámetros generados por scripts/up.sh ---
 k8s/overlays/eks/params.env
+
+# --- Terraform: configuración del backend (específica de la cuenta) ---
+infra/main/backend.hcl

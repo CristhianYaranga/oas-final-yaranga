@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cluster-secret-store
+description: ClusterSecretStore de External Secrets hacia AWS Secrets Manager (chart local)
+type: application
+version: 0.1.0

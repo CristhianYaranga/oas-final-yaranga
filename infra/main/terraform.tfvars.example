@@ -1,0 +1,9 @@
+# Copia a terraform.tfvars (ignorado por git) y completa con tus datos.
+# NUNCA pongas contraseñas aquí: la de RDS la genera AWS en Secrets Manager.
+
+region              = "us-east-1"
+node_instance_type  = "t3.small" # o "c7i-flex.large"
+admin_principal_arn = "arn:aws:iam::123456789012:user/tu-usuario" # aws sts get-caller-identity
+github_repo         = "tu-usuario-github/oas-final-yaranga"
+alert_email         = "tu-correo@ejemplo.com"
+alb_ready           = false # scripts/up.sh lo pasa a true en el segundo apply

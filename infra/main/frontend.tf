@@ -1,0 +1,144 @@
+# Frontend estático: S3 privado + CloudFront con OAC.
+# Cuando alb_ready = true, CloudFront agrega el ALB como segundo origen para /api/* (un solo dominio).
+
+data "aws_caller_identity" "actual" {}
+
+locals {
+  frontend_dir = "${path.module}/../../frontend"
+  content_types = {
+    html = "text/html; charset=utf-8"
+    css  = "text/css; charset=utf-8"
+    js   = "application/javascript; charset=utf-8"
+    json = "application/json"
+    svg  = "image/svg+xml"
+    png  = "image/png"
+    ico  = "image/x-icon"
+  }
+  frontend_files = [for f in fileset(local.frontend_dir, "**") : f if !startswith(basename(f), ".")]
+}
+
+resource "aws_s3_bucket" "frontend" {
+  bucket        = "${var.nombre}-frontend-${data.aws_caller_identity.actual.account_id}"
+  force_destroy = true
+}
+
+resource "aws_s3_bucket_public_access_block" "frontend" {
+  bucket                  = aws_s3_bucket.frontend.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_object" "frontend" {
+  for_each = toset(local.frontend_files)
+
+  bucket        = aws_s3_bucket.frontend.id
+  key           = each.value
+  source        = "${local.frontend_dir}/${each.value}"
+  etag          = filemd5("${local.frontend_dir}/${each.value}")
+  content_type  = lookup(local.content_types, reverse(split(".", each.value))[0], "application/octet-stream")
+  cache_control = "max-age=60" # cambios visibles en ~1 minuto sin invalidar la caché
+}
+
+resource "aws_cloudfront_origin_access_control" "frontend" {
+  name                              = "${var.nombre}-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Solo esta distribución de CloudFront puede leer el bucket
+resource "aws_s3_bucket_policy" "frontend" {
+  bucket = aws_s3_bucket.frontend.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AllowCloudFrontOAC"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${aws_s3_bucket.frontend.arn}/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.cdn.arn } }
+    }]
+  })
+}
+
+# ALB creado por el Ingress (AWS Load Balancer Controller): solo se busca cuando alb_ready = true
+data "aws_lb" "alb" {
+  count = var.alb_ready ? 1 : 0
+  name  = var.alb_name
+}
+
+data "aws_cloudfront_cache_policy" "optimizada" {
+  name = "Managed-CachingOptimized"
+}
+
+data "aws_cloudfront_cache_policy" "sin_cache" {
+  name = "Managed-CachingDisabled"
+}
+
+# Reenvía query strings, cabeceras (salvo Host) y cookies al ALB
+data "aws_cloudfront_origin_request_policy" "todo_menos_host" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
+resource "aws_cloudfront_distribution" "cdn" {
+  enabled             = true
+  comment             = "PreU Cumbre - frontend + API"
+  default_root_object = "index.html"
+  price_class         = "PriceClass_100"
+
+  origin {
+    origin_id                = "s3-frontend"
+    domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+  }
+
+  dynamic "origin" {
+    for_each = data.aws_lb.alb
+    content {
+      origin_id   = "alb-api"
+      domain_name = origin.value.dns_name
+      custom_origin_config {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "http-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+        origin_read_timeout    = 30
+      }
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id       = "s3-frontend"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = data.aws_cloudfront_cache_policy.optimizada.id
+    compress               = true
+  }
+
+  # /api/* -> ALB, sin caché y con todos los métodos
+  dynamic "ordered_cache_behavior" {
+    for_each = data.aws_lb.alb
+    content {
+      path_pattern             = "/api/*"
+      target_origin_id         = "alb-api"
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods           = ["GET", "HEAD"]
+      cache_policy_id          = data.aws_cloudfront_cache_policy.sin_cache.id
+      origin_request_policy_id = data.aws_cloudfront_origin_request_policy.todo_menos_host.id
+      compress                 = true
+    }
+  }
+
+  restrictions {
+    geo_restriction { restriction_type = "none" }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+}

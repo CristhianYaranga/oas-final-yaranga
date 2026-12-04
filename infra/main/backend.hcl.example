@@ -1,0 +1,2 @@
+# Copia a backend.hcl (ignorado por git). scripts/up.sh lo genera automáticamente.
+bucket = "precumbre-tfstate-123456789012"
