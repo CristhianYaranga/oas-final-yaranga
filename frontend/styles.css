@@ -1,0 +1,109 @@
+/* PreU Cumbre: estilos sencillos, sin frameworks */
+:root {
+  --azul: #1d3557;
+  --azul-claro: #457b9d;
+  --fondo: #f4f6f9;
+  --texto: #1f2933;
+  --gris: #6b7280;
+  --verde: #2a9d8f;
+  --ambar: #e9a23b;
+  --rojo: #d62828;
+  --radio: 12px;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+.cabecera {
+  background: var(--azul);
+  color: #fff;
+  padding: 1rem 2rem 0;
+}
+.marca { display: flex; align-items: center; gap: .8rem; }
+.marca h1 { margin: 0; font-size: 1.5rem; }
+.marca p { margin: 0; opacity: .8; font-size: .9rem; }
+.logo { font-size: 2rem; color: var(--ambar); }
+
+.pestanas { display: flex; gap: .3rem; margin-top: 1rem; }
+.pestana {
+  border: 0; background: transparent; color: #cfd8e3;
+  padding: .7rem 1.3rem; font-size: 1rem; cursor: pointer;
+  border-radius: 8px 8px 0 0;
+}
+.pestana.activa { background: var(--fondo); color: var(--azul); font-weight: 600; }
+
+main { max-width: 1150px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+.oculto { display: none !important; }
+.titulo-seccion { display: flex; justify-content: space-between; align-items: center; }
+h2 { color: var(--azul); }
+
+/* Tarjetas de cursos */
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+.tarjeta {
+  background: #fff; border-radius: var(--radio); padding: 1.1rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.tarjeta h3 { margin: .6rem 0 .2rem; font-size: 1.05rem; }
+.docente { margin: 0; color: var(--gris); font-size: .9rem; }
+.precio { font-size: 1.3rem; font-weight: 700; color: var(--azul); margin: .5rem 0; }
+.etiquetas { display: flex; gap: .4rem; }
+.chip { font-size: .75rem; padding: .15rem .55rem; border-radius: 99px; background: #e5e9f0; }
+.chip.area-Ciencias { background: #d8f3dc; }
+.chip.area-Letras { background: #fde2e4; }
+.chip.area-Ingenieria { background: #dbe7f6; }
+
+.barra { height: 10px; background: #e5e9f0; border-radius: 99px; overflow: hidden; }
+.relleno { height: 100%; transition: width .4s; }
+.relleno.libre { background: var(--verde); }
+.relleno.casi { background: var(--ambar); }
+.relleno.lleno { background: var(--rojo); }
+.cupos { font-size: .85rem; color: var(--gris); margin: .4rem 0 0; }
+strong.libre { color: var(--verde); }
+strong.casi { color: var(--ambar); }
+strong.lleno { color: var(--rojo); }
+
+/* Formularios */
+.formulario { background: #fff; border-radius: var(--radio); padding: 1rem 1.2rem; margin: 1.2rem 0; }
+.formulario summary { cursor: pointer; font-weight: 600; color: var(--azul); }
+form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .8rem; margin-top: .8rem; align-items: end; }
+.en-linea { margin-top: 0; }
+label { display: flex; flex-direction: column; font-size: .85rem; color: var(--gris); gap: .25rem; }
+input, select {
+  padding: .5rem .6rem; border: 1px solid #cbd2d9; border-radius: 8px; font-size: .95rem;
+}
+.btn {
+  background: var(--azul-claro); color: #fff; border: 0; border-radius: 8px;
+  padding: .6rem 1rem; font-size: .95rem; cursor: pointer;
+}
+.btn:hover { filter: brightness(1.1); }
+.btn.secundario { background: #fff; color: var(--azul); border: 1px solid var(--azul-claro); }
+.btn.peligro { background: var(--rojo); padding: .3rem .7rem; font-size: .85rem; }
+.filtro { margin: .5rem 0; max-width: 320px; }
+
+/* Tablas */
+.tabla { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--radio); overflow: hidden; }
+.tabla th, .tabla td { padding: .6rem .8rem; text-align: left; border-bottom: 1px solid #eef1f4; font-size: .9rem; }
+.tabla th { background: #eef2f7; color: var(--azul); }
+tr.anulada td { color: var(--gris); }
+.estado { font-size: .75rem; padding: .15rem .5rem; border-radius: 99px; font-weight: 600; }
+.estado.activa { background: #d8f3dc; color: #1b4332; }
+.estado.anulada { background: #e5e9f0; color: var(--gris); }
+.vacio { color: var(--gris); text-align: center; }
+
+/* Avisos */
+.aviso {
+  position: fixed; top: 1rem; right: 1rem; z-index: 10; max-width: 420px;
+  padding: .8rem 1.1rem; border-radius: 10px; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+.aviso.ok { background: var(--verde); }
+.aviso.error { background: var(--rojo); }
+
+.pie {
+  position: fixed; bottom: 0; width: 100%; text-align: center;
+  background: var(--azul); color: #cfd8e3; font-size: .8rem; padding: .5rem;
+}

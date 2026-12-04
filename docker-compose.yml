@@ -1,0 +1,97 @@
+# Entorno local: postgres + 3 microservicios + nginx (imita CloudFront + ALB)
+# Uso: docker compose up -d --build   ->  http://localhost:8080
+name: precumbre
+
+x-db-env: &db-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: precumbre
+  DB_USER: precumbre
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-precumbre_local}   # solo para desarrollo local
+  DB_SSLMODE: disable
+
+x-healthcheck: &svc-healthcheck
+  # La imagen slim no trae curl: se usa Python para el healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 5s
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: precumbre
+      POSTGRES_USER: precumbre
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-precumbre_local}
+    volumes:
+      - ./compose/initdb:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U precumbre -d precumbre"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  alumnos-svc:
+    build:
+      context: ./services/alumnos-svc
+      args: { APP_VERSION: "${APP_VERSION:-v1.0.0-local}" }
+    image: precumbre/alumnos-svc:local
+    environment:
+      <<: *db-env
+      DB_SCHEMA: alumnos
+    healthcheck: *svc-healthcheck
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  cursos-svc:
+    build:
+      context: ./services/cursos-svc
+      args: { APP_VERSION: "${APP_VERSION:-v1.0.0-local}" }
+    image: precumbre/cursos-svc:local
+    environment:
+      <<: *db-env
+      DB_SCHEMA: cursos
+      SEED: "true"
+    healthcheck: *svc-healthcheck
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  matriculas-svc:
+    build:
+      context: ./services/matriculas-svc
+      args: { APP_VERSION: "${APP_VERSION:-v1.0.0-local}" }
+    image: precumbre/matriculas-svc:local
+    environment:
+      <<: *db-env
+      DB_SCHEMA: matriculas
+      ALUMNOS_URL: http://alumnos-svc:8000
+      CURSOS_URL: http://cursos-svc:8000
+      HTTP_TIMEOUT: "3"
+    healthcheck: *svc-healthcheck
+    depends_on:
+      postgres: { condition: service_healthy }
+      alumnos-svc: { condition: service_healthy }
+      cursos-svc: { condition: service_healthy }
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      alumnos-svc: { condition: service_healthy }
+      cursos-svc: { condition: service_healthy }
+      matriculas-svc: { condition: service_healthy }
+
+volumes:
+  pgdata:

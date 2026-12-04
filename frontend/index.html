@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PreU Cumbre · Matrículas</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div class="marca">
+      <span class="logo">▲</span>
+      <div>
+        <h1>PreU Cumbre</h1>
+        <p>Academia preuniversitaria · Sistema de matrículas</p>
+      </div>
+    </div>
+    <nav class="pestanas" role="tablist">
+      <button class="pestana activa" data-tab="cursos" role="tab">Cursos</button>
+      <button class="pestana" data-tab="alumnos" role="tab">Alumnos</button>
+      <button class="pestana" data-tab="matriculas" role="tab">Matrículas</button>
+    </nav>
+  </header>
+
+  <div id="aviso" class="aviso oculto" role="status"></div>
+
+  <main>
+    <!-- ===================== CURSOS ===================== -->
+    <section id="tab-cursos" class="panel">
+      <div class="titulo-seccion">
+        <h2>Cursos y vacantes</h2>
+        <button class="btn secundario" id="recargar-cursos">Actualizar</button>
+      </div>
+      <div id="lista-cursos" class="tarjetas"></div>
+
+      <details class="formulario">
+        <summary>Registrar nuevo curso (secretaría)</summary>
+        <form id="form-curso">
+          <label>Nombre <input name="nombre" required minlength="3" placeholder="Ciclo Intensivo UNI – Tarde"></label>
+          <label>Área
+            <select name="area" required>
+              <option>Ciencias</option><option>Letras</option><option>Ingeniería</option>
+            </select>
+          </label>
+          <label>Turno
+            <select name="turno" required>
+              <option>Mañana</option><option>Tarde</option><option>Noche</option>
+            </select>
+          </label>
+          <label>Docente <input name="docente" required minlength="2"></label>
+          <label>Precio (S/) <input name="precio" type="number" min="0" step="0.01" required></label>
+          <label>Cupos totales <input name="cupos_totales" type="number" min="1" max="500" required></label>
+          <button class="btn" type="submit">Guardar curso</button>
+        </form>
+      </details>
+    </section>
+
+    <!-- ===================== ALUMNOS ===================== -->
+    <section id="tab-alumnos" class="panel oculto">
+      <div class="titulo-seccion"><h2>Alumnos</h2></div>
+      <details class="formulario" open>
+        <summary>Registrar alumno (secretaría)</summary>
+        <form id="form-alumno">
+          <label>Nombres y apellidos <input name="nombres" required minlength="2"></label>
+          <label>DNI <input name="dni" required pattern="\d{8}" maxlength="8" placeholder="8 dígitos"></label>
+          <label>Teléfono <input name="telefono" pattern="\+?\d{6,15}" placeholder="987654321"></label>
+          <label>Email <input name="email" type="email"></label>
+          <label>Carrera objetivo <input name="carrera_objetivo" placeholder="Ing. de Sistemas – UNI"></label>
+          <button class="btn" type="submit">Registrar alumno</button>
+        </form>
+      </details>
+      <table class="tabla">
+        <thead><tr><th>ID</th><th>Nombres</th><th>DNI</th><th>Teléfono</th><th>Email</th><th>Carrera objetivo</th></tr></thead>
+        <tbody id="tabla-alumnos"></tbody>
+      </table>
+    </section>
+
+    <!-- ===================== MATRÍCULAS ===================== -->
+    <section id="tab-matriculas" class="panel oculto">
+      <div class="titulo-seccion"><h2>Matrículas</h2></div>
+      <form id="form-matricula" class="formulario en-linea">
+        <label>Alumno <select name="alumno_id" id="sel-alumno" required></select></label>
+        <label>Curso <select name="curso_id" id="sel-curso" required></select></label>
+        <button class="btn" type="submit">Matricular</button>
+      </form>
+
+      <div class="filtro">
+        <label>Historial de:
+          <select id="filtro-alumno"><option value="">Todos los alumnos</option></select>
+        </label>
+      </div>
+      <table class="tabla">
+        <thead><tr><th>#</th><th>Alumno</th><th>Curso</th><th>Monto</th><th>Estado</th><th>Fecha</th><th></th></tr></thead>
+        <tbody id="tabla-matriculas"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="pie">
+    PreU Cumbre · AP10 OAS · <span id="versiones">cargando versiones…</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
