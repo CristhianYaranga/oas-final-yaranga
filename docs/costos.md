@@ -20,4 +20,4 @@ Llena esta tabla cada vez que levantes (`scripts/up.sh`) o destruyas (`scripts/d
 | CloudFront / S3 / ECR / Secrets Manager / CloudWatch | céntimos |
 | **Total estimado** | **~0.23 USD/h** |
 
-> Tenemos un AWS Budget de 10 USD mensuales que avisa por correo. **Destruye siempre todo con `scripts/down.sh` al terminar.**
+> En AWS Academy Learner Lab no hay AWS Budgets: el límite son los créditos del lab (se ven en la página del curso). En una cuenta propia, `enable_budget = true` crea un presupuesto de 10 USD con aviso por correo. **Destruye siempre todo con `scripts/down.sh` al terminar.**

@@ -20,6 +20,37 @@ resource "aws_vpc_security_group_ingress_rule" "rds_desde_eks" {
   description                  = "PostgreSQL desde nodos EKS"
 }
 
+locals {
+  db_usuario = "precumbre_admin"
+}
+
+# ---------- Alternativa si el Learner Lab no permite manage_master_user_password ----------
+# Con rds_managed_password = false, Terraform genera la contraseña y la guarda en Secrets Manager
+# con el MISMO formato que usa RDS ({"username","password"}), así el ExternalSecret no cambia.
+# La contraseña queda en el estado remoto (S3 cifrado, sin acceso público), nunca en Git ni en tfvars.
+resource "random_password" "db" {
+  count            = var.rds_managed_password ? 0 : 1
+  length           = 24
+  special          = true
+  override_special = "!#$%^&*()-_=+[]{}<>:?" # RDS no admite / @ " ni espacios
+}
+
+resource "aws_secretsmanager_secret" "db" {
+  count                   = var.rds_managed_password ? 0 : 1
+  name_prefix             = "${var.nombre}-db-credentials-"
+  description             = "Credenciales de RDS de PreU Cumbre (generadas por Terraform)"
+  recovery_window_in_days = 0 # se borra al instante en el destroy
+}
+
+resource "aws_secretsmanager_secret_version" "db" {
+  count     = var.rds_managed_password ? 0 : 1
+  secret_id = aws_secretsmanager_secret.db[0].id
+  secret_string = jsonencode({
+    username = local.db_usuario
+    password = random_password.db[0].result
+  })
+}
+
 resource "aws_db_instance" "postgres" {
   identifier     = "${var.nombre}-db"
   engine         = "postgres"
@@ -31,9 +62,10 @@ resource "aws_db_instance" "postgres" {
   storage_encrypted = true
 
   db_name  = "precumbre"
-  username = "precumbre_admin"
-  # AWS genera y guarda la contraseña en Secrets Manager (nunca en tfvars ni en el estado)
-  manage_master_user_password = true
+  username = local.db_usuario
+  # Opción por defecto: AWS genera y guarda la contraseña en Secrets Manager (nunca en tfvars)
+  manage_master_user_password = var.rds_managed_password ? true : null
+  password                    = var.rds_managed_password ? null : random_password.db[0].result
 
   multi_az               = false
   publicly_accessible    = false
@@ -46,4 +78,9 @@ resource "aws_db_instance" "postgres" {
   delete_automated_backups = true
   deletion_protection      = false
   apply_immediately        = true
+}
+
+locals {
+  # ARN del secreto que lee External Secrets (gestionado por RDS o generado por Terraform)
+  rds_secret_arn = var.rds_managed_password ? aws_db_instance.postgres.master_user_secret[0].secret_arn : aws_secretsmanager_secret.db[0].arn
 }

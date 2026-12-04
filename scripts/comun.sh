@@ -29,8 +29,8 @@ confirmar() {
   [[ "$respuesta" == "si" ]] || fallo "Cancelado por el usuario."
 }
 
-# ARN del usuario/rol que ejecuta los comandos. Si es un rol asumido (SSO/STS),
-# lo convierte al ARN del rol IAM, que es lo que aceptan las access entries de EKS.
+# ARN del rol que ejecuta los comandos (en el Learner Lab: assumed-role/voclabs/...),
+# convertido al ARN del rol IAM para mostrarlo.
 principal_arn() {
   local arn
   arn="$(aws sts get-caller-identity --query Arn --output text)"
@@ -45,11 +45,11 @@ verificar_credenciales() {
   aws sts get-caller-identity >/dev/null 2>&1 || fallo "No hay credenciales de AWS válidas. Ejecuta 'aws configure'."
   [[ -f "$TF_MAIN/terraform.tfvars" ]] || fallo "Falta infra/main/terraform.tfvars (copia terraform.tfvars.example y complétalo)."
   ok "Cuenta AWS: $(aws sts get-caller-identity --query Account --output text) | Principal: $(principal_arn)"
-}
-
-# Variables que se pasan siempre a terraform (el admin del clúster = quien ejecuta el script)
-tf_vars_comunes() {
-  echo "-var=admin_principal_arn=$(principal_arn)"
+  # AWS Academy Learner Lab: todo usa el rol existente LabRole (no se pueden crear recursos IAM)
+  aws iam get-role --role-name LabRole >/dev/null 2>&1 \
+    || fallo "No existe el rol LabRole en esta cuenta (¿es la cuenta del Learner Lab?)."
+  ok "LabRole disponible"
+  warn "Las credenciales del Learner Lab caducan (~4 h): si algo falla con ExpiredToken, cópialas de nuevo a ~/.aws/credentials."
 }
 
 tf_init_main() {

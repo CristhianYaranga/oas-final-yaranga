@@ -20,8 +20,7 @@ terraform -chdir="$TF_BOOT" apply -input=false -auto-approve
 tf_init_main
 
 paso "2/7 terraform apply (alb_ready=false): VPC, EKS, RDS, ECR, S3, CloudFront, add-ons"
-# shellcheck disable=SC2046
-terraform -chdir="$TF_MAIN" apply -input=false -auto-approve $(tf_vars_comunes) -var=alb_ready=false
+terraform -chdir="$TF_MAIN" apply -input=false -auto-approve -var=alb_ready=false
 ok "Infraestructura base lista ($(( (SECONDS - INICIO) / 60 )) min)"
 
 paso "3/7 kubeconfig"
@@ -47,8 +46,7 @@ ok "ALB activo: $(aws elbv2 describe-load-balancers --names "$ALB_NAME" --query 
 kubectl -n "$NAMESPACE" get ingress
 
 paso "7/7 terraform apply (alb_ready=true): origen /api/* en CloudFront + alarma 5XX"
-# shellcheck disable=SC2046
-terraform -chdir="$TF_MAIN" apply -input=false -auto-approve $(tf_vars_comunes) -var=alb_ready=true
+terraform -chdir="$TF_MAIN" apply -input=false -auto-approve -var=alb_ready=true
 
 paso "Esperando a que CloudFront propague la configuración (puede tardar unos minutos)"
 aws cloudfront wait distribution-deployed --id "$(tf_out cloudfront_distribution_id)"
@@ -62,6 +60,9 @@ done
 TOTAL=$(( SECONDS - INICIO ))
 printf '\n\033[1;32m================ LISTO ================\033[0m\n'
 echo "  Aplicación:        $URL"
-echo "  Rol GitHub (AWS_ROLE_ARN): $(tf_out github_role_arn)"
 echo "  Tiempo total:      $((TOTAL / 60)) min $((TOTAL % 60)) s"
 echo "  Recuerda: confirma la suscripción SNS en tu correo y apaga todo con scripts/down.sh"
+echo "  CI/CD (Learner Lab, sin OIDC): carga las credenciales temporales en GitHub con"
+echo "    gh secret set AWS_ACCESS_KEY_ID     --body \"\$(aws configure get aws_access_key_id)\""
+echo "    gh secret set AWS_SECRET_ACCESS_KEY --body \"\$(aws configure get aws_secret_access_key)\""
+echo "    gh secret set AWS_SESSION_TOKEN     --body \"\$(aws configure get aws_session_token)\""

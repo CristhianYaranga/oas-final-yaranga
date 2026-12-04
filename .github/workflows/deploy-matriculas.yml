@@ -1,6 +1,8 @@
 # CI/CD de matriculas-svc: tests -> build -> push a ECR -> rollout en EKS.
-# Autenticación con GitHub OIDC (sin llaves de acceso). El rol lo crea Terraform (output github_role_arn)
-# y solo lo puede asumir este repositorio desde la rama main.
+# Autenticación: AWS Academy Learner Lab NO permite crear el proveedor OIDC ni roles IAM, así que se usan
+# las credenciales TEMPORALES del lab guardadas como secrets del repo (AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN). Caducan con la sesión del lab (~4 h): hay que recargarlas.
+# En una cuenta propia se usaría OIDC (role-to-assume) y no habría llaves guardadas (ver docs/adr/0003).
 name: deploy-matriculas
 
 on:
@@ -12,7 +14,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write   # necesario para pedir el token OIDC
   contents: read
 
 # Un despliegue a la vez; si llega otro push, espera al anterior
@@ -56,10 +57,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Credenciales de AWS por OIDC
+      - name: Credenciales temporales de AWS (Learner Lab)
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login en Amazon ECR

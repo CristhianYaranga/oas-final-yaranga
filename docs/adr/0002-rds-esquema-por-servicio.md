@@ -20,7 +20,7 @@ Opción **B**: una instancia **RDS PostgreSQL 16 `db.t4g.micro`**, Single-AZ y p
 - **Control de cupos sin leer tablas ajenas:** matriculas-svc nunca lee `cursos.cursos`. Llama a `POST /api/cursos/{id}/reservar-cupo`, y cursos-svc hace un **UPDATE atómico**:
   `UPDATE cursos SET cupos_ocupados = cupos_ocupados + 1 WHERE id = :id AND cupos_ocupados < cupos_totales RETURNING *`.
   Si no se actualiza ninguna fila, responde 409 "Sin vacantes". Además hay un `CHECK (cupos_ocupados BETWEEN 0 AND cupos_totales)` como segunda defensa, y un índice único parcial `(alumno_id, curso_id) WHERE estado='ACTIVA'` que impide matricular dos veces al mismo alumno en el mismo curso.
-- La contraseña la genera RDS en **Secrets Manager** (`manage_master_user_password`), External Secrets la copia al Secret `db-credentials`, y nunca aparece en Git ni en tfvars.
+- La contraseña la genera RDS en **Secrets Manager** (`manage_master_user_password`), External Secrets la copia al Secret `db-credentials`, y nunca aparece en Git ni en tfvars. Como alternativa, si el Learner Lab bloquea esa opción, `rds_managed_password = false` hace que Terraform genere la contraseña (`random_password`) y la guarde en un secreto de Secrets Manager con el mismo formato `{username, password}`. En ese caso solo queda en el estado remoto, que está cifrado en S3 y sin acceso público.
 
 ## Consecuencias
 - ✅ Probado: 10 matrículas simultáneas sobre un curso de 2 cupos dan 2 creadas y 8 rechazadas. No hay sobreventa.

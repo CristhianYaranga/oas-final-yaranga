@@ -1,4 +1,4 @@
-# Alertas por correo: SNS + alarmas de CloudWatch + presupuesto
+# Alertas por correo: SNS + alarmas de CloudWatch (+ presupuesto opcional)
 resource "aws_sns_topic" "alertas" {
   name = "${var.nombre}-alertas"
 }
@@ -71,8 +71,11 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   }
 }
 
-# Presupuesto mensual de 10 USD con aviso al 80 % (real) y al 100 % (pronóstico)
+# Presupuesto mensual de 10 USD con aviso al 80 % (real) y al 100 % (pronóstico).
+# Desactivado por defecto: el Learner Lab no permite AWS Budgets (enable_budget = true en una cuenta propia).
 resource "aws_budgets_budget" "mensual" {
+  count = var.enable_budget ? 1 : 0
+
   name         = "${var.nombre}-presupuesto"
   budget_type  = "COST"
   limit_amount = var.budget_limit_usd

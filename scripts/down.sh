@@ -66,8 +66,7 @@ ok "Target groups eliminados"
 
 # ---------- 2) terraform destroy ----------
 paso "2/3 terraform destroy (CloudFront tarda ~5-10 min en deshabilitarse)"
-# shellcheck disable=SC2046
-terraform -chdir="$TF_MAIN" destroy -input=false -auto-approve $(tf_vars_comunes) -var=alb_ready=false
+terraform -chdir="$TF_MAIN" destroy -input=false -auto-approve -var=alb_ready=false
 
 if $TODO; then
   paso "Destruyendo el bucket del estado remoto (infra/bootstrap)"

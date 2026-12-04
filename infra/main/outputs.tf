@@ -26,14 +26,14 @@ output "rds_endpoint" {
 
 output "rds_secret_arn" {
   description = "Secreto de Secrets Manager con usuario/contraseña de RDS (lo lee External Secrets)"
-  value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
-}
-
-output "github_role_arn" {
-  description = "Valor de la variable AWS_ROLE_ARN en GitHub"
-  value       = aws_iam_role.github_actions.arn
+  value       = local.rds_secret_arn
 }
 
 output "vpc_id" {
   value = module.vpc.vpc_id
+}
+
+output "lab_role_arn" {
+  description = "Rol del Learner Lab usado por el clúster y los nodos"
+  value       = data.aws_iam_role.lab.arn
 }

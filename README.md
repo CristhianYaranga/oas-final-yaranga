@@ -24,8 +24,9 @@ Usuarios ──HTTPS──▶ CloudFront ──/*──────▶ S3 (priva
                                                                  ├─ cursos-svc    ─┼─SQL─▶ RDS PostgreSQL
                                                                  └─ matriculas-svc─┘       (un esquema por servicio)
                                                                      (HPA 2-6) ──REST──▶ alumnos / cursos
-GitHub Actions ──OIDC──▶ IAM ──▶ push a ECR ──▶ kubectl set image (EKS)
-CloudWatch (CPU RDS, 5XX ALB) ──▶ SNS ──▶ correo · AWS Budget 10 USD
+GitHub Actions ──credenciales temporales del lab (secrets)──▶ push a ECR ──▶ kubectl set image (EKS)
+CloudWatch (CPU RDS, 5XX ALB) ──▶ SNS ──▶ correo · (AWS Budget opcional: enable_budget)
+EKS, nodos, LB Controller y External Secrets ──▶ rol LabRole (AWS Academy Learner Lab)
 ```
 
 | Servicio | Responsabilidad | Endpoints |
@@ -90,9 +91,9 @@ El overlay `kind` incluye un Postgres dentro del clúster, un Secret `db-credent
 ## 3. Levantar todo en AWS
 
 ```bash
-aws configure                                    # tus llaves (región us-east-1)
+# Learner Lab: Start Lab → AWS Details → AWS CLI: Show → pegar en ~/.aws/credentials (región us-east-1)
 cp infra/main/terraform.tfvars.example infra/main/terraform.tfvars
-nano infra/main/terraform.tfvars                 # github_repo y alert_email (admin_principal_arn lo detectan los scripts)
+nano infra/main/terraform.tfvars                 # alert_email (y rds_managed_password / enable_budget si hace falta)
 scripts/up.sh                                    # ~25-35 min; al final imprime la URL de CloudFront y el tiempo total
 ```
 
@@ -107,6 +108,8 @@ scripts/up.sh                                    # ~25-35 min; al final imprime 
 8. espera a que CloudFront propague e imprime la URL.
 
 `scripts/deploy.sh` vuelve a aplicar solo la parte de Kubernetes, sin tocar la infraestructura.
+
+> **Cuenta: AWS Academy Learner Lab.** No se pueden crear recursos IAM, así que Terraform usa el rol existente `LabRole` (data source en `infra/main/iam.tf`) para el clúster y los nodos. Las credenciales caducan con la sesión (~4 h): si `up.sh` o `down.sh` fallan con `ExpiredToken`, renueva `~/.aws/credentials` y vuelve a ejecutarlos (son idempotentes). Si el plan o el apply rechazan `manage_master_user_password`, pon `rds_managed_password = false` en `terraform.tfvars`.
 
 > Después del apply, **confirma la suscripción de SNS** en el correo que te llega ("AWS Notification - Subscription Confirmation"). Sin ese paso no te llegan las alarmas.
 
@@ -139,34 +142,34 @@ scripts/down.sh --todo   # además borra el bucket del estado
 El workflow [`.github/workflows/deploy-matriculas.yml`](.github/workflows/deploy-matriculas.yml) se ejecuta en cada **push a `main` que cambie `services/matriculas-svc/**`**, y también a mano desde *Actions → deploy-matriculas → Run workflow*. Hace lo siguiente:
 
 1. **test**: ejecuta `pytest` en matriculas-svc.
-2. **deploy**: obtiene credenciales de AWS por **OIDC** (sin llaves), hace login en ECR, construye y sube `precumbre/matriculas-svc:v1.0.<run_number>` (el build-arg `APP_VERSION` toma el mismo valor), y luego ejecuta `kubectl set image` y `kubectl rollout status` en EKS.
+2. **deploy**: configura las credenciales de AWS, hace login en ECR, construye y sube `precumbre/matriculas-svc:v1.0.<run_number>` (el build-arg `APP_VERSION` toma el mismo valor), y luego ejecuta `kubectl set image` y `kubectl rollout status` en EKS.
 
-El rol IAM (`output github_role_arn`) solo lo puede asumir `repo:<github_repo>:ref:refs/heads/main`. Tiene permisos para hacer push a los repos de ECR y `eks:DescribeCluster`. Dentro del clúster, su access entry le da `AmazonEKSEditPolicy` **solo en el namespace `precumbre`**.
+> **Restricción de AWS Academy Learner Lab:** la cuenta del lab no permite crear el proveedor OIDC de GitHub ni roles IAM, así que el pipeline usa las **credenciales temporales del lab** guardadas como *secrets* del repositorio. Son las mismas credenciales del rol `voclabs` que crea el clúster, por lo que kubectl ya tiene acceso de administrador (`enable_cluster_creator_admin_permissions`) sin otro access entry. **Caducan al cerrar la sesión del lab (~4 h)**: hay que recargarlas en cada sesión. En una cuenta propia se usaría OIDC con un rol limitado a la rama `main`, sin llaves guardadas ([ADR 0003](docs/adr/0003-exposicion-alb-cloudfront.md)).
 
 ### 1. Crear el repositorio en GitHub y hacer el push inicial
 
 ```bash
-# Con GitHub CLI (yay -S github-cli; gh auth login):
-gh repo create oas-final-yaranga --public --source=. --remote=origin --push
+# Con GitHub CLI (sudo pacman -S github-cli; gh auth login):
+gh repo create oas-final-yaranga --public --source=. --remote=origin      # sin --push todavía
 
 # O a mano: crea el repo vacío "oas-final-yaranga" en github.com (sin README) y luego:
 git remote add origin git@github.com:<tu-usuario>/oas-final-yaranga.git
-git push -u origin main
 ```
 
-> En `infra/main/terraform.tfvars`, `github_repo` debe ser exactamente `<tu-usuario>/oas-final-yaranga`. Si no coincide, AWS rechaza el OIDC con `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
+Haz el `git push -u origin main` **después** de cargar los secrets del paso 2. Si lo haces antes, el primer pipeline falla en el paso de AWS (no rompe nada, pero no sirve como evidencia).
 
-### 2. Configurar la variable `AWS_ROLE_ARN`
+### 2. Cargar las credenciales temporales del Learner Lab como secrets
 
-Cuando `scripts/up.sh` termine:
+En el Learner Lab: *Start Lab* → *AWS Details* → *AWS CLI: Show*. Copia el bloque en `~/.aws/credentials` (perfil `[default]`) y luego súbelo a GitHub:
 
 ```bash
-terraform -chdir=infra/main output -raw github_role_arn
-# Con gh:
-gh variable set AWS_ROLE_ARN --body "$(terraform -chdir=infra/main output -raw github_role_arn)"
+gh secret set AWS_ACCESS_KEY_ID     --body "$(aws configure get aws_access_key_id)"
+gh secret set AWS_SECRET_ACCESS_KEY --body "$(aws configure get aws_secret_access_key)"
+gh secret set AWS_SESSION_TOKEN     --body "$(aws configure get aws_session_token)"
+gh secret list
 ```
 
-O en la web: *Settings → Secrets and variables → Actions → pestaña **Variables** → New repository variable* → `AWS_ROLE_ARN` = el ARN. Es una **variable**, no un secret, porque un ARN no es información sensible. `AWS_REGION` (por defecto `us-east-1`) y `EKS_CLUSTER` (por defecto `precumbre-eks`) son opcionales.
+O en la web: *Settings → Secrets and variables → Actions → **Secrets** → New repository secret*, uno por cada valor. Son **secrets** (no variables) porque son llaves de acceso. Si el pipeline falla con `ExpiredToken` o `The security token included in the request is expired`, vuelve a ejecutar los tres `gh secret set` con las credenciales de la sesión nueva y relanza el workflow (*Re-run jobs*). `AWS_REGION` (por defecto `us-east-1`) y `EKS_CLUSTER` (por defecto `precumbre-eks`) se pueden definir como *variables* opcionales.
 
 ### 3. Hacer el "cambio visible" (demostración)
 
@@ -191,7 +194,7 @@ O en la web: *Settings → Secrets and variables → Actions → pestaña **Vari
 | Un **solo ALB** para los 3 servicios (Ingress agrupado) y CloudFront `PriceClass_100` | `k8s/overlays/eks`, `frontend.tf` |
 | EKS en `support_type = STANDARD` (sin extended support) y sin logs del plano de control | `eks.tf` |
 | ECR con `force_delete` y S3 con `force_destroy`: el destroy no se bloquea | `ecr.tf`, `frontend.tf` |
-| **AWS Budget de 10 USD al mes**, con aviso al 80 % real y al 100 % del pronóstico | `monitoring.tf` |
+| **AWS Budget de 10 USD al mes** (opcional con `enable_budget = true`; el Learner Lab no lo permite y ya tiene su propio tope de créditos) | `monitoring.tf` |
 | Bitácora de horas y créditos | [`docs/costos.md`](docs/costos.md) |
 
 Costo estimado con todo encendido: **~0.23–0.25 USD por hora** (EKS 0.10 + NAT 0.045 + 2 × t3.small 0.042 + ALB 0.0225 + RDS 0.016 + otros).
@@ -219,7 +222,7 @@ docker-compose.yml, compose/                postgres:16 + init de esquemas, ngin
 k8s/base, k8s/overlays/{kind,eks}           kustomize
 infra/bootstrap, infra/main                 Terraform (estado en S3 con use_lockfile)
 scripts/                                    up.sh, deploy.sh, down.sh, kind.sh, comun.sh
-.github/workflows/deploy-matriculas.yml     CI/CD con OIDC
+.github/workflows/deploy-matriculas.yml     CI/CD (credenciales temporales del Learner Lab)
 loadtest/k6.js                              prueba de carga
 docs/                                       caso, componentes, costos, ADR, arquitectura (.drawio y .png)
 ```
@@ -231,7 +234,7 @@ docs/                                       caso, componentes, costos, ADR, arqu
 
 ## Seguridad
 - **Ningún secreto en Git:** `.gitignore` excluye `*.tfstate*`, `.terraform/`, `terraform.tfvars`, `backend.hcl`, `params.env`, `.env` y `kubeconfig*`. Para todos ellos hay plantillas `*.example`.
-- La contraseña de RDS la genera AWS en **Secrets Manager**, y External Secrets (con Pod Identity) la sincroniza al Secret `db-credentials`.
+- La contraseña de RDS la genera AWS en **Secrets Manager** (alternativa: `rds_managed_password = false`, la genera Terraform y queda solo en el estado cifrado de S3), y External Secrets la sincroniza al Secret `db-credentials`.
 - RDS es privado y su SG solo acepta el puerto 5432 desde el SG de los nodos de EKS.
 - Los contenedores corren como no root (`USER 10001`, `runAsNonRoot`), con el sistema de archivos de solo lectura y `drop: ALL`.
-- El CI/CD no usa llaves: el rol OIDC solo se puede asumir desde la rama `main` de este repo, y solo puede editar el namespace `precumbre`.
+- **AWS Academy Learner Lab:** no se crea ningún recurso IAM (`grep -rn "aws_iam_" infra/main` solo encuentra el data source de `LabRole`). El clúster y los nodos usan `LabRole`, y los add-ons usan las credenciales del nodo vía IMDSv2 (hop limit 2). El CI/CD usa credenciales temporales en *secrets*; en una cuenta propia sería OIDC + IRSA/Pod Identity con mínimo privilegio.

@@ -20,6 +20,17 @@ Opción **D**:
 - **Huevo y gallina:** el ALB no existe hasta que se aplica el Ingress. Lo resuelve la variable `alb_ready` (false por defecto). `up.sh` hace un primer apply, despliega en Kubernetes, espera a que el ALB esté `active` y hace un segundo apply con `alb_ready=true`. En ese segundo apply, `data "aws_lb"` encuentra el ALB por su nombre y CloudFront agrega el origen y el comportamiento `/api/*` (política *CachingDisabled* y *AllViewerExceptHostHeader*, todos los métodos). En ese mismo apply se crea la alarma de 5XX.
 - S3 queda **privado**, con Origin Access Control: solo esa distribución puede leer el bucket.
 
+## Restricción del entorno: AWS Academy Learner Lab
+La cuenta del curso es un **Learner Lab**, donde el rol asumido `voclabs` **no puede crear recursos IAM** (usuarios, roles, políticas, instance profiles ni proveedores OIDC). Esto obliga a tres adaptaciones:
+
+| Pieza | En una cuenta propia (diseño ideal) | En el Learner Lab (lo implementado) |
+|---|---|---|
+| Rol del clúster y de los nodos | Roles dedicados que crea el módulo EKS | Rol existente **`LabRole`** (`data "aws_iam_role" "lab"`) |
+| Permisos del AWS LB Controller y de ESO | Pod Identity o IRSA con políticas mínimas | **Credenciales del nodo** (`LabRole`) leídas por IMDSv2 con `http_put_response_hop_limit = 2`; ClusterSecretStore sin `auth` |
+| CI/CD de GitHub Actions | **OIDC** + rol limitado a `repo:<owner>/<repo>:ref:refs/heads/main`, sin llaves guardadas | **Credenciales temporales del lab** en los secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` |
+
+Consecuencias de la restricción: (1) todos los pods de los nodos *podrían* usar `LabRole`, que tiene más permisos de los necesarios (no hay mínimo privilegio); (2) los secrets de GitHub **caducan con la sesión del lab (~4 h)** y hay que recargarlos con `gh secret set` antes de cada demostración; (3) como el pipeline usa el mismo rol `voclabs` que creó el clúster, tiene permisos de administrador de EKS en lugar de `Edit` solo en el namespace `precumbre`. El código deja documentado el diseño ideal para migrarlo a una cuenta propia.
+
 ## Consecuencias
 - ✅ Un único dominio HTTPS para la demostración y para la prueba de carga (`BASE_URL`).
 - ✅ El frontend no tiene ninguna URL fija: igual que en compose (nginx) y en kind (ingress-nginx).

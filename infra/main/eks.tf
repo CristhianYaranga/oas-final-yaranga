@@ -1,4 +1,6 @@
-# Clúster EKS con node group administrado (2 nodos) en subredes privadas
+# Clúster EKS con node group administrado (2 nodos) en subredes privadas.
+# AWS Academy Learner Lab: no se pueden crear recursos IAM, así que el clúster y los nodos
+# usan el rol existente "LabRole" (data source en iam.tf).
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.30"
@@ -15,14 +17,20 @@ module "eks" {
   enabled_log_types           = []
   create_cloudwatch_log_group = false
 
+  # --- Restricciones del Learner Lab: ningún recurso IAM ---
+  create_iam_role   = false
+  iam_role_arn      = data.aws_iam_role.lab.arn
+  enable_irsa       = false # sin proveedor OIDC del clúster
+  create_kms_key    = false # sin cifrado KMS de Secrets (necesitaría una política IAM)
+  encryption_config = null
+
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
 
   addons = {
-    vpc-cni                = { before_compute = true }
-    eks-pod-identity-agent = { before_compute = true }
-    kube-proxy             = {}
-    coredns                = {}
+    vpc-cni    = { before_compute = true }
+    kube-proxy = {}
+    coredns    = {}
   }
 
   eks_managed_node_groups = {
@@ -32,33 +40,21 @@ module "eks" {
       min_size       = 2
       max_size       = 3
       desired_size   = 2
+
+      create_iam_role = false
+      iam_role_arn    = data.aws_iam_role.lab.arn
+
+      # hop limit 2: los pods (AWS LB Controller, External Secrets) pueden leer IMDSv2
+      # y usar las credenciales del nodo (LabRole), ya que no hay IRSA ni Pod Identity
+      metadata_options = {
+        http_endpoint               = "enabled"
+        http_tokens                 = "required"
+        http_put_response_hop_limit = 2
+      }
     }
   }
 
-  # Acceso con access entries (sin aws-auth ConfigMap)
-  enable_cluster_creator_admin_permissions = false
-  access_entries = {
-    admin = {
-      principal_arn = var.admin_principal_arn
-      policy_associations = {
-        admin = {
-          policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-          access_scope = { type = "cluster" }
-        }
-      }
-    }
-    # GitHub Actions: solo puede editar recursos del namespace de la app
-    github_actions = {
-      principal_arn = aws_iam_role.github_actions.arn
-      policy_associations = {
-        edit = {
-          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
-          access_scope = {
-            type       = "namespace"
-            namespaces = ["precumbre"]
-          }
-        }
-      }
-    }
-  }
+  # Quien ejecuta Terraform (rol voclabs del lab) queda como administrador del clúster.
+  # GitHub Actions usa las mismas credenciales temporales del lab, así que no necesita otro access entry.
+  enable_cluster_creator_admin_permissions = true
 }

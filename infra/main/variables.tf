@@ -28,16 +28,6 @@ variable "kubernetes_version" {
   default     = null
 }
 
-variable "admin_principal_arn" {
-  description = "ARN del usuario/rol IAM que administra el clúster (el que ejecuta terraform y kubectl)"
-  type        = string
-}
-
-variable "github_repo" {
-  description = "Repositorio de GitHub autorizado para el CI/CD, formato owner/repo"
-  type        = string
-}
-
 variable "alert_email" {
   description = "Correo que recibe las alarmas de CloudWatch y del presupuesto"
   type        = string
@@ -59,4 +49,16 @@ variable "budget_limit_usd" {
   description = "Límite mensual del AWS Budget en USD"
   type        = string
   default     = "10"
+}
+
+variable "enable_budget" {
+  description = "Crear el AWS Budget mensual (el Learner Lab de AWS Academy no lo permite: false)"
+  type        = bool
+  default     = false
+}
+
+variable "rds_managed_password" {
+  description = "true: RDS gestiona la contraseña en Secrets Manager. false: la genera Terraform (alternativa si el lab lo bloquea)"
+  type        = bool
+  default     = true
 }
