@@ -1,0 +1,37 @@
+# Configuración común de la base de datos (cada overlay cambia DB_HOST / DB_SSLMODE).
+# Las credenciales NO van aquí: vienen del Secret "db-credentials".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-config
+data:
+  DB_HOST: postgres          # kind: postgres del clúster | eks: endpoint de RDS (vía params.env)
+  DB_PORT: "5432"
+  DB_NAME: precumbre
+  DB_SSLMODE: prefer
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alumnos-svc-config
+data:
+  DB_SCHEMA: alumnos
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cursos-svc-config
+data:
+  DB_SCHEMA: cursos
+  SEED: "true"               # 4 cursos de ejemplo con pocos cupos (demo "Sin vacantes")
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: matriculas-svc-config
+data:
+  DB_SCHEMA: matriculas
+  # Comunicación entre servicios a través del Service de Kubernetes (DNS interno)
+  ALUMNOS_URL: http://alumnos-svc:8000
+  CURSOS_URL: http://cursos-svc:8000
+  HTTP_TIMEOUT: "3"

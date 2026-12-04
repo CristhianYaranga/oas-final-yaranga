@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alumnos-svc
+  labels: { app: alumnos-svc }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: alumnos-svc }
+  template:
+    metadata:
+      labels: { app: alumnos-svc }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: alumnos-svc
+          image: precumbre/alumnos-svc:v1.0.0   # cada overlay la reemplaza (kind: local | eks: ECR)
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef: { name: db-config }
+            - configMapRef: { name: alumnos-svc-config }
+          env:
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-credentials, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: DB_PASSWORD } }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          # startupProbe: da tiempo a que la BD esté lista (el servicio reintenta ~60 s)
+          startupProbe:
+            httpGet: { path: /api/alumnos/health, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /api/alumnos/health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /api/alumnos/health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alumnos-svc
+  labels: { app: alumnos-svc }
+  annotations:
+    # Health check del target group del ALB (lo usa el AWS Load Balancer Controller; kind lo ignora)
+    alb.ingress.kubernetes.io/healthcheck-path: /api/alumnos/health
+spec:
+  type: ClusterIP
+  selector: { app: alumnos-svc }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

@@ -1,0 +1,59 @@
+# Overlay EKS: imágenes de ECR v1.0.0, credenciales desde Secrets Manager (ESO) e Ingress ALB.
+# Requiere params.env (lo genera scripts/up.sh con los outputs de Terraform).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: precumbre
+resources:
+  - ../../base
+  - external-secret.yaml
+
+# Valores que solo se conocen después del terraform apply
+configMapGenerator:
+  - name: eks-params
+    envs: [params.env]
+    options:
+      disableNameSuffixHash: true
+
+images:
+  - { name: precumbre/alumnos-svc, newName: ECR_REGISTRY/precumbre/alumnos-svc, newTag: v1.0.0 }
+  - { name: precumbre/cursos-svc, newName: ECR_REGISTRY/precumbre/cursos-svc, newTag: v1.0.0 }
+  - { name: precumbre/matriculas-svc, newName: ECR_REGISTRY/precumbre/matriculas-svc, newTag: v1.0.0 }
+
+replacements:
+  # ECR_REGISTRY -> <cuenta>.dkr.ecr.us-east-1.amazonaws.com (primer segmento de la imagen)
+  - source: { kind: ConfigMap, name: eks-params, fieldPath: data.ECR_REGISTRY }
+    targets:
+      - select: { kind: Deployment }
+        fieldPaths: [spec.template.spec.containers.0.image]
+        options: { delimiter: "/", index: 0 }
+  # Endpoint de RDS
+  - source: { kind: ConfigMap, name: eks-params, fieldPath: data.DB_HOST }
+    targets:
+      - select: { kind: ConfigMap, name: db-config }
+        fieldPaths: [data.DB_HOST]
+  # ARN del secreto que RDS gestiona en Secrets Manager
+  - source: { kind: ConfigMap, name: eks-params, fieldPath: data.RDS_SECRET_ARN }
+    targets:
+      - select: { kind: ExternalSecret, name: db-credentials }
+        fieldPaths: [spec.data.0.remoteRef.key, spec.data.1.remoteRef.key]
+
+patches:
+  # RDS exige TLS (rds.force_ssl = 1 por defecto en PostgreSQL 16)
+  - target: { kind: ConfigMap, name: db-config }
+    patch: |
+      - { op: replace, path: /data/DB_SSLMODE, value: require }
+  # Ingress -> AWS Load Balancer Controller crea el ALB "precumbre-alb"
+  - target: { kind: Ingress, name: precumbre }
+    patch: |
+      - op: add
+        path: /spec/ingressClassName
+        value: alb
+      - op: add
+        path: /metadata/annotations
+        value:
+          alb.ingress.kubernetes.io/scheme: internet-facing
+          alb.ingress.kubernetes.io/target-type: ip
+          alb.ingress.kubernetes.io/load-balancer-name: precumbre-alb
+          alb.ingress.kubernetes.io/group.name: precumbre
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+          alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"

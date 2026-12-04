@@ -1,0 +1,19 @@
+# Enrutamiento por prefijo SIN reescritura: cada servicio sirve todo bajo /api/<svc>.
+# La clase (nginx / alb) y las anotaciones las define cada overlay.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: precumbre
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /api/alumnos
+            pathType: Prefix
+            backend: { service: { name: alumnos-svc, port: { number: 8000 } } }
+          - path: /api/cursos
+            pathType: Prefix
+            backend: { service: { name: cursos-svc, port: { number: 8000 } } }
+          - path: /api/matriculas
+            pathType: Prefix
+            backend: { service: { name: matriculas-svc, port: { number: 8000 } } }

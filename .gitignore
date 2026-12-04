@@ -36,3 +36,6 @@ venv/
 # --- Resultados locales ---
 loadtest/*.json
 docs/*.bkp
+
+# --- Kubernetes: parámetros generados por scripts/up.sh ---
+k8s/overlays/eks/params.env

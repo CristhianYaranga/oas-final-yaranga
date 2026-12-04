@@ -1,0 +1,31 @@
+# Overlay local (kind): Postgres en el clúster, Secret de prueba, ingress-nginx e imágenes locales.
+# Antes: docker build ... && kind load docker-image precumbre/<svc>:local --name precumbre
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: precumbre
+resources:
+  - ../../base
+  - postgres.yaml
+
+# Secret de PRUEBA (solo local). En EKS lo crea External Secrets desde Secrets Manager.
+secretGenerator:
+  - name: db-credentials
+    literals:
+      - DB_USER=precumbre
+      - DB_PASSWORD=precumbre_kind_local
+    options:
+      disableNameSuffixHash: true
+
+images:
+  - { name: precumbre/alumnos-svc, newTag: local }
+  - { name: precumbre/cursos-svc, newTag: local }
+  - { name: precumbre/matriculas-svc, newTag: local }
+
+patches:
+  - target: { kind: ConfigMap, name: db-config }
+    patch: |
+      - { op: replace, path: /data/DB_HOST, value: postgres }
+      - { op: replace, path: /data/DB_SSLMODE, value: disable }
+  - target: { kind: Ingress, name: precumbre }
+    patch: |
+      - { op: add, path: /spec/ingressClassName, value: nginx }
