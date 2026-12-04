@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Levanta TODO en AWS, de punta a punta (unos 25-35 minutos):
+#   bootstrap del estado -> terraform apply (alb_ready=false) -> kubeconfig -> imágenes v1.0.0 en ECR
+#   -> kubectl apply -k k8s/overlays/eks -> espera el ALB -> terraform apply (alb_ready=true) -> URL de CloudFront
+# Requisitos: aws configure hecho, infra/main/terraform.tfvars completo, Docker encendido.
+set -euo pipefail
+source "$(dirname "$0")/comun.sh"
+INICIO=$SECONDS
+
+requiere aws terraform kubectl docker
+verificar_credenciales
+docker info >/dev/null 2>&1 || fallo "Docker no está encendido."
+
+warn "Esto CREA recursos con costo en AWS (EKS, NAT, RDS, ALB, CloudFront): ~0.25 USD/hora."
+confirmar "¿Levantar la infraestructura de PreU Cumbre en $REGION?"
+
+paso "1/7 Bootstrap: bucket S3 del estado remoto"
+terraform -chdir="$TF_BOOT" init -input=false >/dev/null
+terraform -chdir="$TF_BOOT" apply -input=false -auto-approve
+tf_init_main
+
+paso "2/7 terraform apply (alb_ready=false): VPC, EKS, RDS, ECR, S3, CloudFront, add-ons"
+# shellcheck disable=SC2046
+terraform -chdir="$TF_MAIN" apply -input=false -auto-approve $(tf_vars_comunes) -var=alb_ready=false
+ok "Infraestructura base lista ($(( (SECONDS - INICIO) / 60 )) min)"
+
+paso "3/7 kubeconfig"
+kubeconfig
+kubectl get nodes -o wide
+
+paso "4-5/7 Imágenes en ECR y despliegue en EKS"
+"$RAIZ/scripts/deploy.sh"
+
+paso "6/7 Esperando a que el AWS Load Balancer Controller cree el ALB '$ALB_NAME'"
+for i in $(seq 1 60); do
+  estado="$(estado_alb)"
+  [[ "$estado" == "active" ]] && break
+  printf '  estado ALB: %s (%ds)\r' "${estado:-no existe aún}" $((i * 10))
+  sleep 10
+done
+[[ "$(estado_alb)" == "active" ]] || {
+  kubectl -n "$NAMESPACE" describe ingress precumbre | tail -20
+  fallo "El ALB no llegó a 'active' en 10 minutos"
+}
+echo
+ok "ALB activo: $(aws elbv2 describe-load-balancers --names "$ALB_NAME" --query 'LoadBalancers[0].DNSName' --output text)"
+kubectl -n "$NAMESPACE" get ingress
+
+paso "7/7 terraform apply (alb_ready=true): origen /api/* en CloudFront + alarma 5XX"
+# shellcheck disable=SC2046
+terraform -chdir="$TF_MAIN" apply -input=false -auto-approve $(tf_vars_comunes) -var=alb_ready=true
+
+paso "Esperando a que CloudFront propague la configuración (puede tardar unos minutos)"
+aws cloudfront wait distribution-deployed --id "$(tf_out cloudfront_distribution_id)"
+
+URL="$(tf_out cloudfront_url)"
+paso "Prueba rápida"
+for s in alumnos cursos matriculas; do
+  printf '  %-11s ' "$s"; curl -s --max-time 10 "$URL/api/$s/health" || echo "(sin respuesta aún)"; echo
+done
+
+TOTAL=$(( SECONDS - INICIO ))
+printf '\n\033[1;32m================ LISTO ================\033[0m\n'
+echo "  Aplicación:        $URL"
+echo "  Rol GitHub (AWS_ROLE_ARN): $(tf_out github_role_arn)"
+echo "  Tiempo total:      $((TOTAL / 60)) min $((TOTAL % 60)) s"
+echo "  Recuerda: confirma la suscripción SNS en tu correo y apaga todo con scripts/down.sh"

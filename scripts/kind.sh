@@ -13,7 +13,7 @@ SERVICIOS=(alumnos-svc cursos-svc matriculas-svc)
 paso() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
 up() {
-  if ! kind get clusters | grep -qx "$CLUSTER"; then
+  if ! grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)"; then
     paso "Creando clúster kind '$CLUSTER'"
     kind create cluster --name "$CLUSTER" --config "$RAIZ/k8s/overlays/kind/kind-config.yaml"
   fi
