@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Levanta TODO en AWS, de punta a punta (unos 25-35 minutos):
+# Levanta TODO en AWS, de punta a punta (unos 25-35 minutos). En el Learner Lab (enable_cloudfront = false)
+# la aplicación queda en http://<DNS del ALB>; con CloudFront, en https://<id>.cloudfront.net.
 #   bootstrap del estado -> terraform apply (alb_ready=false) -> kubeconfig -> imágenes v1.0.0 en ECR
-#   -> kubectl apply -k k8s/overlays/eks -> espera el ALB -> terraform apply (alb_ready=true) -> URL de CloudFront
+#   -> kubectl apply -k k8s/overlays/eks -> espera el ALB -> terraform apply (alb_ready=true) -> URL de la aplicación
 # Requisitos: aws configure hecho, infra/main/terraform.tfvars completo, Docker encendido.
 set -euo pipefail
 source "$(dirname "$0")/comun.sh"
@@ -11,7 +12,7 @@ requiere aws terraform kubectl docker
 verificar_credenciales
 docker info >/dev/null 2>&1 || fallo "Docker no está encendido."
 
-warn "Esto CREA recursos con costo en AWS (EKS, NAT, RDS, ALB, CloudFront): ~0.25 USD/hora."
+warn "Esto CREA recursos con costo en AWS (EKS, NAT, RDS, ALB): ~0.25 USD/hora de créditos del lab."
 confirmar "¿Levantar la infraestructura de PreU Cumbre en $REGION?"
 
 paso "1/7 Bootstrap: bucket S3 del estado remoto"
@@ -45,17 +46,21 @@ echo
 ok "ALB activo: $(aws elbv2 describe-load-balancers --names "$ALB_NAME" --query 'LoadBalancers[0].DNSName' --output text)"
 kubectl -n "$NAMESPACE" get ingress
 
-paso "7/7 terraform apply (alb_ready=true): origen /api/* en CloudFront + alarma 5XX"
+paso "7/7 terraform apply (alb_ready=true): alarma 5XX (+ origen /api/* si hay CloudFront)"
 terraform -chdir="$TF_MAIN" apply -input=false -auto-approve -var=alb_ready=true
 
-paso "Esperando a que CloudFront propague la configuración (puede tardar unos minutos)"
-aws cloudfront wait distribution-deployed --id "$(tf_out cloudfront_distribution_id)"
+CF_ID="$(tf_out cloudfront_distribution_id)"
+if [[ -n "$CF_ID" ]]; then
+  paso "Esperando a que CloudFront propague la configuración (puede tardar unos minutos)"
+  aws cloudfront wait distribution-deployed --id "$CF_ID"
+fi
 
-URL="$(tf_out cloudfront_url)"
+URL="$(tf_out app_url)"
 paso "Prueba rápida"
 for s in alumnos cursos matriculas; do
   printf '  %-11s ' "$s"; curl -s --max-time 10 "$URL/api/$s/health" || echo "(sin respuesta aún)"; echo
 done
+printf '  %-11s ' "frontend"; curl -s -o /dev/null -w 'HTTP %{http_code}\n' --max-time 10 "$URL/" || echo "(sin respuesta aún)"
 
 TOTAL=$(( SECONDS - INICIO ))
 printf '\n\033[1;32m================ LISTO ================\033[0m\n'

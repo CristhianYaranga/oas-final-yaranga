@@ -1,5 +1,7 @@
-# Frontend estático: S3 privado + CloudFront con OAC.
+# Frontend estático: S3 privado + CloudFront con OAC (solo con enable_cloudfront = true).
 # Cuando alb_ready = true, CloudFront agrega el ALB como segundo origen para /api/* (un solo dominio).
+# AWS Academy Learner Lab niega CloudFront: con enable_cloudfront = false el frontend corre en EKS
+# (k8s/base/frontend.yaml) y el ALB sirve "/" y "/api/*" bajo su propio DNS.
 
 data "aws_caller_identity" "actual" {}
 
@@ -14,16 +16,20 @@ locals {
     png  = "image/png"
     ico  = "image/x-icon"
   }
-  frontend_files = [for f in fileset(local.frontend_dir, "**") : f if !startswith(basename(f), ".")]
+  frontend_files = var.enable_cloudfront ? [for f in fileset(local.frontend_dir, "*.{html,css,js}") : f] : []
 }
 
 resource "aws_s3_bucket" "frontend" {
+  count = var.enable_cloudfront ? 1 : 0
+
   bucket        = "${var.nombre}-frontend-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {
-  bucket                  = aws_s3_bucket.frontend.id
+  count = var.enable_cloudfront ? 1 : 0
+
+  bucket                  = aws_s3_bucket.frontend[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -33,7 +39,7 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
 resource "aws_s3_object" "frontend" {
   for_each = toset(local.frontend_files)
 
-  bucket        = aws_s3_bucket.frontend.id
+  bucket        = aws_s3_bucket.frontend[0].id
   key           = each.value
   source        = "${local.frontend_dir}/${each.value}"
   etag          = filemd5("${local.frontend_dir}/${each.value}")
@@ -42,6 +48,8 @@ resource "aws_s3_object" "frontend" {
 }
 
 resource "aws_cloudfront_origin_access_control" "frontend" {
+  count = var.enable_cloudfront ? 1 : 0
+
   name                              = "${var.nombre}-oac"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
@@ -50,7 +58,9 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
 
 # Solo esta distribución de CloudFront puede leer el bucket
 resource "aws_s3_bucket_policy" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
+  count = var.enable_cloudfront ? 1 : 0
+
+  bucket = aws_s3_bucket.frontend[0].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -58,8 +68,8 @@ resource "aws_s3_bucket_policy" "frontend" {
       Effect    = "Allow"
       Principal = { Service = "cloudfront.amazonaws.com" }
       Action    = "s3:GetObject"
-      Resource  = "${aws_s3_bucket.frontend.arn}/*"
-      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.cdn.arn } }
+      Resource  = "${aws_s3_bucket.frontend[0].arn}/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.cdn[0].arn } }
     }]
   })
 }
@@ -79,6 +89,8 @@ locals {
 }
 
 resource "aws_cloudfront_distribution" "cdn" {
+  count = var.enable_cloudfront ? 1 : 0
+
   enabled             = true
   comment             = "PreU Cumbre - frontend + API"
   default_root_object = "index.html"
@@ -86,8 +98,8 @@ resource "aws_cloudfront_distribution" "cdn" {
 
   origin {
     origin_id                = "s3-frontend"
-    domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+    domain_name              = aws_s3_bucket.frontend[0].bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend[0].id
   }
 
   dynamic "origin" {

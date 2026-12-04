@@ -65,7 +65,7 @@ done
 ok "Target groups eliminados"
 
 # ---------- 2) terraform destroy ----------
-paso "2/3 terraform destroy (CloudFront tarda ~5-10 min en deshabilitarse)"
+paso "2/3 terraform destroy (~15-20 min; con CloudFront, 5-10 min más)"
 terraform -chdir="$TF_MAIN" destroy -input=false -auto-approve -var=alb_ready=false
 
 if $TODO; then
@@ -94,7 +94,8 @@ revisar "Volúmenes EBS sin usar" "$(aws ec2 describe-volumes --filters Name=sta
 revisar "Instancias EC2 del clúster" "$(aws ec2 describe-instances --filters "Name=tag:eks:cluster-name,Values=$CLUSTER" Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text)"
 revisar "Instancias RDS" "$(aws rds describe-db-instances --query "DBInstances[?DBInstanceIdentifier=='precumbre-db'].DBInstanceStatus" --output text)"
 revisar "Snapshots RDS" "$(aws rds describe-db-snapshots --db-instance-identifier precumbre-db --query 'DBSnapshots[].DBSnapshotIdentifier' --output text 2>/dev/null)"
-revisar "Distribuciones CloudFront" "$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='PreU Cumbre - frontend + API'].Id" --output text)"
+# (el Learner Lab niega cloudfront:List*: en ese caso no hay distribuciones que revisar)
+revisar "Distribuciones CloudFront" "$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='PreU Cumbre - frontend + API'].Id" --output text 2>/dev/null)"
 if [[ -n "$VPC_ID" ]]; then
   revisar "ENIs huérfanas en $VPC_ID" "$(aws ec2 describe-network-interfaces --filters Name=vpc-id,Values="$VPC_ID" --query 'NetworkInterfaces[].NetworkInterfaceId' --output text 2>/dev/null)"
 fi

@@ -20,7 +20,7 @@ Hoy la academia lleva las matrículas en **hojas de Excel** y atiende las consul
 | **Secretaria de la academia** | Registrar alumnos (con DNI único), registrar cursos/ciclos con su precio y su número de cupos, matricular alumnos sin riesgo de sobreventa y anular matrículas devolviendo el cupo. |
 | **Alumnos y padres** | Consultar la oferta de cursos con las vacantes disponibles en tiempo real y revisar el historial de matrículas del alumno. |
 
-La solución es una aplicación web con tres microservicios desplegada en AWS (EKS + RDS + CloudFront). El control de cupos es **atómico**, así que ya no es posible vender más vacantes de las que existen.
+La solución es una aplicación web con tres microservicios desplegada en AWS (EKS + ALB + RDS, en una cuenta de AWS Academy Learner Lab). El control de cupos es **atómico**, así que ya no es posible vender más vacantes de las que existen.
 
 ## 2. Casos de uso
 

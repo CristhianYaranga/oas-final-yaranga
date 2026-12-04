@@ -8,3 +8,4 @@ alert_email          = "tu-correo@ejemplo.com"
 alb_ready            = false # scripts/up.sh lo pasa a true en el segundo apply
 enable_budget        = false # el Learner Lab no permite AWS Budgets
 rds_managed_password = true  # false si el lab rechaza manage_master_user_password (ver rds.tf)
+enable_cloudfront    = false # el Learner Lab niega CloudFront: el frontend corre en EKS detrás del ALB

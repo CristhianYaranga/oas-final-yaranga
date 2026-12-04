@@ -17,3 +17,7 @@ spec:
           - path: /api/matriculas
             pathType: Prefix
             backend: { service: { name: matriculas-svc, port: { number: 8000 } } }
+          # Frontend: todo lo demás (va al final; el ALB evalúa las reglas en orden)
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: frontend, port: { number: 8080 } } }

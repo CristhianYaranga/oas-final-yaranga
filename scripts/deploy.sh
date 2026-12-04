@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Despliega la aplicación en EKS (la infraestructura ya debe existir):
 #   1) genera k8s/overlays/eks/params.env con los outputs de Terraform
-#   2) construye y sube a ECR las imágenes con la etiqueta $VERSION_INICIAL (si no existen: ECR es inmutable)
+#   2) construye y sube a ECR las 4 imágenes (3 servicios + frontend) con la etiqueta $VERSION_INICIAL
+#      (si ya existen se reutilizan: ECR es inmutable)
 #   3) kubectl apply -k k8s/overlays/eks y espera los rollouts
 # Uso: scripts/deploy.sh            (lo llama up.sh)
 set -euo pipefail
@@ -26,15 +27,15 @@ paso "Login en ECR ($REGISTRY)"
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 ok "docker login correcto"
 
-paso "Build y push de imágenes $VERSION_INICIAL"
-for s in "${SERVICIOS[@]}"; do
+paso "Build y push de imágenes $VERSION_INICIAL (3 servicios + frontend)"
+for s in "${IMAGENES[@]}"; do
   repo="precumbre/$s"
   if aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$VERSION_INICIAL" >/dev/null 2>&1; then
     ok "$repo:$VERSION_INICIAL ya existe en ECR (etiquetas inmutables), se reutiliza"
     continue
   fi
   docker build --platform linux/amd64 --build-arg APP_VERSION="$VERSION_INICIAL" \
-    -t "$REGISTRY/$repo:$VERSION_INICIAL" "$RAIZ/services/$s"
+    -t "$REGISTRY/$repo:$VERSION_INICIAL" "$(contexto_build "$s")"
   docker push "$REGISTRY/$repo:$VERSION_INICIAL"
   ok "$repo:$VERSION_INICIAL subida"
 done
@@ -54,7 +55,7 @@ kubectl -n "$NAMESPACE" get secret db-credentials >/dev/null || {
 ok "Secret db-credentials creado desde Secrets Manager"
 
 paso "Esperando los rollouts"
-for s in "${SERVICIOS[@]}"; do
+for s in "${IMAGENES[@]}"; do
   kubectl -n "$NAMESPACE" rollout status "deployment/$s" --timeout=300s
 done
 kubectl -n "$NAMESPACE" get pods -o wide

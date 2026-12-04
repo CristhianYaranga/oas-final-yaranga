@@ -32,6 +32,8 @@ up() {
     docker build -q --build-arg APP_VERSION=v1.0.0-kind -t "precumbre/$s:local" "$RAIZ/services/$s"
     kind load docker-image "precumbre/$s:local" --name "$CLUSTER"
   done
+  docker build -q -t precumbre/frontend:local "$RAIZ/frontend"
+  kind load docker-image precumbre/frontend:local --name "$CLUSTER"
 
   paso "Esperando a ingress-nginx"
   kubectl -n ingress-nginx wait --for=condition=ready pod -l app.kubernetes.io/component=controller --timeout=180s
@@ -39,11 +41,11 @@ up() {
   paso "Aplicando k8s/overlays/kind"
   kubectl apply -k "$RAIZ/k8s/overlays/kind"
   kubectl -n precumbre rollout status deployment/postgres --timeout=180s
-  for s in "${SERVICIOS[@]}"; do
+  for s in "${SERVICIOS[@]}" frontend; do
     kubectl -n precumbre rollout status "deployment/$s" --timeout=240s
   done
 
-  paso "Listo: http://localhost:8081/api/cursos"
+  paso "Listo: http://localhost:8081 (frontend) y http://localhost:8081/api/cursos"
   kubectl -n precumbre get all
 }
 

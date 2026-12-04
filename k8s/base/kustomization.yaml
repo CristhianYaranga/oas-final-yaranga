@@ -10,5 +10,6 @@ resources:
   - alumnos-svc.yaml
   - cursos-svc.yaml
   - matriculas-svc.yaml
+  - frontend.yaml
   - hpa.yaml
   - ingress.yaml

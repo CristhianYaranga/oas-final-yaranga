@@ -20,6 +20,7 @@ images:
   - { name: precumbre/alumnos-svc, newTag: local }
   - { name: precumbre/cursos-svc, newTag: local }
   - { name: precumbre/matriculas-svc, newTag: local }
+  - { name: precumbre/frontend, newTag: local }
 
 patches:
   - target: { kind: ConfigMap, name: db-config }

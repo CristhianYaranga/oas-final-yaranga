@@ -1,10 +1,12 @@
-output "cloudfront_url" {
-  description = "URL pública de la aplicación (frontend + /api/*)"
-  value       = "https://${aws_cloudfront_distribution.cdn.domain_name}"
+output "app_url" {
+  description = "URL pública de la aplicación: CloudFront (HTTPS) o, en el Learner Lab, el DNS del ALB (HTTP)"
+  value = (var.enable_cloudfront ? "https://${aws_cloudfront_distribution.cdn[0].domain_name}" :
+  var.alb_ready ? "http://${data.aws_lb.alb[0].dns_name}" : "(se conoce cuando alb_ready = true)")
 }
 
 output "cloudfront_distribution_id" {
-  value = aws_cloudfront_distribution.cdn.id
+  description = "Vacío si enable_cloudfront = false"
+  value       = var.enable_cloudfront ? aws_cloudfront_distribution.cdn[0].id : ""
 }
 
 output "cluster_name" {

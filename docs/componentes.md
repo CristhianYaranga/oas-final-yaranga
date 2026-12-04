@@ -2,9 +2,9 @@
 
 | Componente | Servicio AWS | Por qué |
 |---|---|---|
-| Frontend (HTML/CSS/JS) | **Amazon S3** (bucket privado) | Hosting estático barato y duradero. Privado: solo CloudFront lee, mediante OAC |
-| Entrada única HTTPS | **Amazon CloudFront** | HTTPS gratis en `*.cloudfront.net`; un solo dominio para el frontend (`/*` → S3) y la API (`/api/*` → ALB) sin CORS (ADR 0003) |
-| Balanceo hacia los microservicios | **Application Load Balancer** (creado por el AWS Load Balancer Controller) | Un ALB para los 3 servicios, con enrutamiento por ruta, `target-type: ip` y health check por servicio |
+| Frontend (HTML/CSS/JS) | **Pods en EKS** (nginx sin root, imagen en ECR) · *cuenta propia: Amazon S3 privado* | En el Learner Lab no hay CloudFront: el ALB sirve `/` desde 2 pods nginx. Con `enable_cloudfront = true` se usa S3 privado (OAC) |
+| Entrada única | **Application Load Balancer** (Learner Lab) · *cuenta propia: Amazon CloudFront* | Un solo dominio para el frontend y la API, sin CORS (ADR 0003). El lab niega CloudFront; con cuenta propia, CloudFront da HTTPS gratis en `*.cloudfront.net` |
+| Balanceo hacia los pods | **Application Load Balancer** (creado por el AWS Load Balancer Controller) | Un ALB para el frontend y los 3 servicios, con enrutamiento por ruta (`/api/<svc>` y `/`), `target-type: ip` y health check por servicio |
 | Red | **Amazon VPC** (2 AZ, subredes públicas y privadas, **1 NAT Gateway**, Internet Gateway) | Los nodos y RDS quedan en subredes privadas. Un solo NAT para ahorrar (~0.045 USD/h) |
 | Orquestación de contenedores | **Amazon EKS** + node group administrado (2 × `t3.small`, AL2023) | Kubernetes gestionado: Deployments, Services, HPA, Ingress, probes y rollouts. Recursos `aws_eks_*` directos (Learner Lab); el rol que crea el clúster (voclabs) queda como admin con `bootstrap_cluster_creator_admin_permissions` |
 | alumnos-svc / cursos-svc / matriculas-svc | Pods en **EKS** (FastAPI, Python 3.12) | Un microservicio por capacidad de negocio (ADR 0001), con 2 réplicas cada uno |

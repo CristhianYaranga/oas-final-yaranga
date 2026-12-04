@@ -3,7 +3,7 @@
 Proyecto final **S13 · AP10** del curso OAS (Orquestadores y Automatización de Software).
 **Alumno:** Cristhian Yaranga Julian · **Etiquetas AWS:** `Proyecto=AP10`, `Alumno=yaranga-cristhian`
 
-**PreU Cumbre** es una academia preuniversitaria que prepara a postulantes para la UNI, San Marcos y otras universidades. Hoy maneja las matrículas en Excel y WhatsApp, así que sobrevende cupos y los alumnos no saben si quedan vacantes. Este repositorio contiene un sistema de matrículas con **3 microservicios** (alumnos, cursos y matrículas) y un frontend web, desplegados en **AWS** con EKS, RDS PostgreSQL, CloudFront, CI/CD por GitHub Actions y monitoreo con CloudWatch.
+**PreU Cumbre** es una academia preuniversitaria que prepara a postulantes para la UNI, San Marcos y otras universidades. Hoy maneja las matrículas en Excel y WhatsApp, así que sobrevende cupos y los alumnos no saben si quedan vacantes. Este repositorio contiene un sistema de matrículas con **3 microservicios** (alumnos, cursos y matrículas) y un frontend web, desplegados en **AWS** (cuenta de **AWS Academy Learner Lab**) con EKS, ALB, RDS PostgreSQL, CI/CD por GitHub Actions y monitoreo con CloudWatch. El diseño también soporta S3 + CloudFront para una cuenta propia (`enable_cloudfront = true`).
 
 - Caso de negocio, casos de uso y tabla de microservicios: [`docs/caso.md`](docs/caso.md)
 - Tabla de componentes (componente | servicio AWS | por qué): [`docs/componentes.md`](docs/componentes.md)
@@ -19,11 +19,14 @@ Proyecto final **S13 · AP10** del curso OAS (Orquestadores y Automatización de
 ## Arquitectura en breve
 
 ```
-Usuarios ──HTTPS──▶ CloudFront ──/*──────▶ S3 (privado, OAC)            frontend estático
-                         └──────/api/*──▶ ALB (Ingress) ──▶ EKS ─┬─ alumnos-svc   ─┐
-                                                                 ├─ cursos-svc    ─┼─SQL─▶ RDS PostgreSQL
-                                                                 └─ matriculas-svc─┘       (un esquema por servicio)
-                                                                     (HPA 2-6) ──REST──▶ alumnos / cursos
+Learner Lab (enable_cloudfront = false):
+Usuarios ──HTTP──▶ ALB (Ingress, un solo DNS) ──/───────▶ frontend (nginx sin root, en EKS)
+                                               └─/api/*──▶ EKS ─┬─ alumnos-svc   ─┐
+                                                                ├─ cursos-svc    ─┼─SQL─▶ RDS PostgreSQL
+                                                                └─ matriculas-svc─┘       (un esquema por servicio)
+                                                                    (HPA 2-6) ──REST──▶ alumnos / cursos
+Cuenta propia (enable_cloudfront = true):
+Usuarios ──HTTPS──▶ CloudFront ──/*──▶ S3 (privado, OAC)  ·  ──/api/*──▶ el mismo ALB
 GitHub Actions ──credenciales temporales del lab (secrets)──▶ push a ECR ──▶ kubectl set image (EKS)
 CloudWatch (CPU RDS, 5XX ALB) ──▶ SNS ──▶ correo · (AWS Budget opcional: enable_budget)
 EKS, nodos, LB Controller y External Secrets ──▶ rol LabRole (AWS Academy Learner Lab)
@@ -55,7 +58,7 @@ Todos responden `GET /health` y `GET /api/<svc>/health` con `{"status","service"
 ## 1. Correr en local con Docker Compose
 
 ```bash
-docker compose up -d --build        # postgres + 3 servicios + nginx (imita CloudFront + ALB)
+docker compose up -d --build        # postgres + 3 servicios + nginx (imita al ALB: / → frontend, /api/* → servicios)
 docker compose ps                   # todos en (healthy)
 xdg-open http://localhost:8080      # frontend
 ```
@@ -94,28 +97,28 @@ El overlay `kind` incluye un Postgres dentro del clúster, un Secret `db-credent
 # Learner Lab: Start Lab → AWS Details → AWS CLI: Show → pegar en ~/.aws/credentials (región us-east-1)
 cp infra/main/terraform.tfvars.example infra/main/terraform.tfvars
 nano infra/main/terraform.tfvars                 # alert_email (y rds_managed_password / enable_budget si hace falta)
-scripts/up.sh                                    # ~25-35 min; al final imprime la URL de CloudFront y el tiempo total
+scripts/up.sh                                    # ~25-35 min; al final imprime la URL (http://<DNS del ALB>) y el tiempo total
 ```
 
 `up.sh` hace lo siguiente, en orden:
 1. bootstrap del bucket del estado;
 2. `terraform apply` con `alb_ready=false`;
 3. `aws eks update-kubeconfig`;
-4. build y push de las 3 imágenes `v1.0.0` a ECR;
+4. build y push de las 4 imágenes `v1.0.0` a ECR (3 servicios + frontend);
 5. `kubectl apply -k k8s/overlays/eks`;
 6. espera a que el ALB `precumbre-alb` esté *active*;
-7. `terraform apply` con `alb_ready=true` (CloudFront `/api/*` + alarma 5XX);
-8. espera a que CloudFront propague e imprime la URL.
+7. `terraform apply` con `alb_ready=true` (alarma 5XX, y el origen `/api/*` de CloudFront si `enable_cloudfront = true`);
+8. prueba `/` y `/api/<svc>/health` e imprime la URL de la aplicación (`terraform output app_url`).
 
 `scripts/deploy.sh` vuelve a aplicar solo la parte de Kubernetes, sin tocar la infraestructura.
 
-> **Cuenta: AWS Academy Learner Lab.** No se pueden crear recursos IAM, así que Terraform usa el rol existente `LabRole` (data source en `infra/main/iam.tf`) para el clúster y los nodos. EKS se define con recursos `aws_eks_*` directos (no con el módulo oficial) porque el lab niega `iam:GetRole` sobre `voclabs`, que el módulo siempre ejecuta. Las credenciales caducan con la sesión (~4 h): si `up.sh` o `down.sh` fallan con `ExpiredToken`, renueva `~/.aws/credentials` y vuelve a ejecutarlos (son idempotentes). Si el plan o el apply rechazan `manage_master_user_password`, pon `rds_managed_password = false` en `terraform.tfvars`.
+> **Cuenta: AWS Academy Learner Lab.** El lab **niega CloudFront** (incluso `cloudfront:ListDistributions`), así que `enable_cloudfront = false`: el frontend corre en EKS como un Deployment nginx sin root (`k8s/base/frontend.yaml`, imagen `precumbre/frontend`) y el ALB sirve `/` y `/api/*` bajo su propio DNS por HTTP. No se pueden crear recursos IAM, así que Terraform usa el rol existente `LabRole` (data source en `infra/main/iam.tf`) para el clúster y los nodos. EKS se define con recursos `aws_eks_*` directos (no con el módulo oficial) porque el lab niega `iam:GetRole` sobre `voclabs`, que el módulo siempre ejecuta. Las credenciales caducan con la sesión (~4 h): si `up.sh` o `down.sh` fallan con `ExpiredToken`, renueva `~/.aws/credentials` y vuelve a ejecutarlos (son idempotentes). Si el plan o el apply rechazan `manage_master_user_password`, pon `rds_managed_password = false` en `terraform.tfvars`.
 
 > Después del apply, **confirma la suscripción de SNS** en el correo que te llega ("AWS Notification - Subscription Confirmation"). Sin ese paso no te llegan las alarmas.
 
 ### Probar la alarma de 5XX
 ```bash
-URL=$(terraform -chdir=infra/main output -raw cloudfront_url)
+URL=$(terraform -chdir=infra/main output -raw app_url)     # http://precumbre-alb-xxxx.us-east-1.elb.amazonaws.com
 for i in $(seq 1 20); do curl -s -o /dev/null -w '%{http_code} ' $URL/api/cursos/test/error; done
 # En 1-3 minutos la alarma precumbre-alb-5xx pasa a ALARM y llega el correo
 ```
@@ -173,7 +176,7 @@ O en la web: *Settings → Secrets and variables → Actions → **Secrets** →
 
 ### 3. Hacer el "cambio visible" (demostración)
 
-1. Antes del cambio, revisa el pie de la página en CloudFront (`matriculas v1.0.0`) y ejecuta `curl https://<cloudfront>/api/matriculas/health`.
+1. Antes del cambio, revisa el pie de la página (`matriculas v1.0.0`) y ejecuta `curl $URL/api/matriculas/health`.
 2. Cambia el mensaje en `services/matriculas-svc/app/main.py`:
    ```python
    MENSAJE_MATRICULA = "¡Matrícula confirmada! Nos vemos en clase - PreU Cumbre v2"
@@ -191,7 +194,7 @@ O en la web: *Settings → Secrets and variables → Actions → **Secrets** →
 | Se levanta solo para la demostración y se **destruye el mismo día** con `scripts/down.sh` | `scripts/` |
 | **Un solo NAT Gateway** (no uno por AZ) | `infra/main/vpc.tf` |
 | Nodos `t3.small` (2) y RDS `db.t4g.micro` Single-AZ, sin backups ni snapshot final | `eks.tf`, `rds.tf` |
-| Un **solo ALB** para los 3 servicios (Ingress agrupado) y CloudFront `PriceClass_100` | `k8s/overlays/eks`, `frontend.tf` |
+| Un **solo ALB** para el frontend y los 3 servicios (Ingress agrupado); sin CloudFront en el lab (`PriceClass_100` si se activa) | `k8s/`, `frontend.tf` |
 | EKS en `support_type = STANDARD` (sin extended support) y sin logs del plano de control | `eks.tf` |
 | ECR con `force_delete` y S3 con `force_destroy`: el destroy no se bloquea | `ecr.tf`, `frontend.tf` |
 | **AWS Budget de 10 USD al mes** (opcional con `enable_budget = true`; el Learner Lab no lo permite y ya tiene su propio tope de créditos) | `monitoring.tf` |
@@ -206,12 +209,12 @@ Costo estimado con todo encendido: **~0.23–0.25 USD por hora** (EKS 0.10 + NAT
 | 1. Caso | `docs/caso.md` y la estructura del repositorio |
 | 2. Microservicios y compose | `docker compose ps` (healthy) y los curl de los casos de uso, incluido *"Sin vacantes"* |
 | 3. Kubernetes local | `kubectl -n precumbre get all` y `get hpa` en kind |
-| 4. Terraform | `terraform apply` terminado (outputs) y la consola de AWS: VPC, EKS (2 nodos), **RDS con "Publicly accessible: No"**, ECR, CloudFront, Secrets Manager |
+| 4. Terraform | `terraform apply` terminado (outputs) y la consola de AWS: VPC, EKS (2 nodos), **RDS con "Publicly accessible: No"**, ECR (4 repos), Secrets Manager |
 | 5. Despliegue | `kubectl -n precumbre get all`, `kubectl -n precumbre describe ingress precumbre`, `get externalsecret` (SecretSynced) y el ALB activo en la consola |
-| 5. Casos de uso | El frontend en `https://xxxx.cloudfront.net`: registrar un alumno y un curso, matricular, *"Sin vacantes"*, anular y ver el historial. Las versiones aparecen en el pie |
+| 5. Casos de uso | El frontend en `http://precumbre-alb-xxxx.us-east-1.elb.amazonaws.com`: registrar un alumno y un curso, matricular, *"Sin vacantes"*, anular y ver el historial. Las versiones aparecen en el pie |
 | 6. CI/CD | El pipeline en verde en *Actions*, la nueva etiqueta en ECR, el `rollout` y el pie de página con `matriculas v1.0.N` y el nuevo mensaje |
 | 7. Carga y monitoreo | El resumen de k6, `kubectl get hpa -w` escalando (2 → más réplicas), la alarma 5XX en ALARM y el **correo recibido** |
-| Cierre | La salida de `scripts/down.sh` (✔ en todas las verificaciones), la consola vacía (EC2, VPC, RDS, CloudFront) y `docs/costos.md` completado |
+| Cierre | La salida de `scripts/down.sh` (✔ en todas las verificaciones), la consola vacía (EC2, Load Balancers, VPC, RDS, EKS) y `docs/costos.md` completado |
 
 ## Estructura del repositorio
 

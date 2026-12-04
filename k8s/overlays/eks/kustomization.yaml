@@ -18,6 +18,7 @@ images:
   - { name: precumbre/alumnos-svc, newName: ECR_REGISTRY/precumbre/alumnos-svc, newTag: v1.0.0 }
   - { name: precumbre/cursos-svc, newName: ECR_REGISTRY/precumbre/cursos-svc, newTag: v1.0.0 }
   - { name: precumbre/matriculas-svc, newName: ECR_REGISTRY/precumbre/matriculas-svc, newTag: v1.0.0 }
+  - { name: precumbre/frontend, newName: ECR_REGISTRY/precumbre/frontend, newTag: v1.0.0 }
 
 replacements:
   # ECR_REGISTRY -> <cuenta>.dkr.ecr.us-east-1.amazonaws.com (primer segmento de la imagen)

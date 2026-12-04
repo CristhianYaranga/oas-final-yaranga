@@ -1,8 +1,9 @@
 locals {
-  servicios = ["alumnos-svc", "cursos-svc", "matriculas-svc"]
+  # 3 microservicios + el frontend (imagen nginx que se usa cuando no hay CloudFront)
+  servicios = ["alumnos-svc", "cursos-svc", "matriculas-svc", "frontend"]
 }
 
-# Un repositorio por microservicio. Etiquetas inmutables: cada versión es una imagen nueva (v1.0.<run>)
+# Un repositorio por imagen. Etiquetas inmutables: cada versión es una imagen nueva (v1.0.<run>)
 resource "aws_ecr_repository" "svc" {
   for_each = toset(local.servicios)
 

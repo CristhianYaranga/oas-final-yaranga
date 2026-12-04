@@ -1,8 +1,8 @@
 // Prueba de carga de PreU Cumbre (unos 3.5 minutos) para demostrar el HPA de matriculas-svc.
 //
 // Uso:
-//   k6 run -e BASE_URL=https://dxxxxxxxx.cloudfront.net loadtest/k6.js
-//   (sin k6 instalado) docker run --rm -i -e BASE_URL=https://dxxxx.cloudfront.net grafana/k6 run - < loadtest/k6.js
+//   k6 run -e BASE_URL=$(terraform -chdir=infra/main output -raw app_url) loadtest/k6.js
+//   (sin k6 instalado) docker run --rm -i -e BASE_URL=http://precumbre-alb-xxxx.us-east-1.elb.amazonaws.com grafana/k6 run - < loadtest/k6.js
 // En otra terminal, durante la prueba:
 //   kubectl -n precumbre get hpa matriculas-svc -w
 //

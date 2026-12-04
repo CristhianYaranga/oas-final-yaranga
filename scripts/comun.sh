@@ -10,6 +10,7 @@ export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION" AWS_PAGER=""
 ALB_NAME="precumbre-alb"
 NAMESPACE="precumbre"
 SERVICIOS=(alumnos-svc cursos-svc matriculas-svc)
+IMAGENES=("${SERVICIOS[@]}" frontend)   # el frontend corre en EKS cuando no hay CloudFront
 VERSION_INICIAL="${VERSION_INICIAL:-v1.0.0}"
 
 paso() { printf '\n\033[1;34m==> [%s] %s\033[0m\n' "$(date +%H:%M:%S)" "$*"; }
@@ -64,6 +65,11 @@ tf_init_main() {
 }
 
 tf_out() { terraform -chdir="$TF_MAIN" output -raw "$1"; }
+
+# Carpeta de build de cada imagen
+contexto_build() {
+  if [[ "$1" == "frontend" ]]; then echo "$RAIZ/frontend"; else echo "$RAIZ/services/$1"; fi
+}
 
 kubeconfig() {
   aws eks update-kubeconfig --name "$(tf_out cluster_name)" --region "$REGION" >/dev/null

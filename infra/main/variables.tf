@@ -62,3 +62,9 @@ variable "rds_managed_password" {
   type        = bool
   default     = true
 }
+
+variable "enable_cloudfront" {
+  description = "true: frontend en S3 + CloudFront (OAC) con /api/* al ALB. false: frontend en EKS detrás del ALB (AWS Academy Learner Lab niega CloudFront)"
+  type        = bool
+  default     = false
+}
