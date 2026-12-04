@@ -163,7 +163,7 @@ S(f"""<section><h1>10. Cierre y costos</h1>
 <p><code>scripts/down.sh</code> borra los recursos de Kubernetes, espera a que el controlador elimine el ALB y los target
 groups, ejecuta <code>terraform destroy</code> y verifica que no queden recursos con costo.</p>
 {txt('cli-06-down.txt', ultimas=40)}
-{img('aws-15-consola-vacia.png', 'Consola sin recursos del proyecto tras down.sh', True)}
+{img('aws-14a-destroy-en-curso.png', 'EC2 durante down.sh: los nodos precumbre-eks-nodo pasan a Terminated', True)}
 {md('docs/costos.md')}</section>""")
 
 CSS = """
