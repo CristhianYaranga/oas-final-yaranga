@@ -19,7 +19,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 SERVICIO = "matriculas-svc"
 PREFIJO = "/api/matriculas"
 # Mensaje visible en la respuesta: cámbialo para demostrar el pipeline de CI/CD
-MENSAJE_MATRICULA = "Matrícula registrada con éxito. ¡Bienvenido a PreU Cumbre!"
+MENSAJE_MATRICULA = "¡Matrícula confirmada! Tu vacante en PreU Cumbre está asegurada. Revisa tu horario en la pestaña Cursos."
 
 
 # ---------- Modelo (tabla matriculas.matriculas) ----------
