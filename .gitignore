@@ -1,0 +1,38 @@
+# --- Terraform: estado, plugins y variables reales (NUNCA en git) ---
+*.tfstate
+*.tfstate.*
+*.tfstate*
+.terraform/
+.terraform.lock.hcl.bak
+terraform.tfvars
+*.auto.tfvars
+crash.log
+*.tfplan
+tfplan
+
+# --- Secretos y credenciales ---
+.env
+.env.*
+!.env.example
+kubeconfig*
+*.pem
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- Editor / SO ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# --- Resultados locales ---
+loadtest/*.json
+docs/*.bkp
