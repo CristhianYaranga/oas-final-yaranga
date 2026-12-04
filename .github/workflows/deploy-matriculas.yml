@@ -1,0 +1,101 @@
+# CI/CD de matriculas-svc: tests -> build -> push a ECR -> rollout en EKS.
+# Autenticación con GitHub OIDC (sin llaves de acceso). El rol lo crea Terraform (output github_role_arn)
+# y solo lo puede asumir este repositorio desde la rama main.
+name: deploy-matriculas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/matriculas-svc/**"
+      - ".github/workflows/deploy-matriculas.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # necesario para pedir el token OIDC
+  contents: read
+
+# Un despliegue a la vez; si llega otro push, espera al anterior
+concurrency:
+  group: deploy-matriculas
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  EKS_CLUSTER: ${{ vars.EKS_CLUSTER || 'precumbre-eks' }}
+  ECR_REPOSITORY: precumbre/matriculas-svc
+  NAMESPACE: precumbre
+  IMAGE_TAG: v1.0.${{ github.run_number }}
+
+jobs:
+  test:
+    name: Tests de matriculas-svc
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/matriculas-svc
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/matriculas-svc/requirements*.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Pytest
+        run: python -m pytest -q
+
+  deploy:
+    name: Build, push y despliegue en EKS
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Credenciales de AWS por OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login en Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build y push de la imagen ${{ env.IMAGE_TAG }}
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker build --build-arg APP_VERSION="$IMAGE_TAG" -t "$IMAGE" services/matriculas-svc
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - uses: azure/setup-kubectl@v5
+
+      - name: Configurar kubeconfig
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+
+      - name: Desplegar nueva versión
+        run: |
+          kubectl -n "$NAMESPACE" set image deployment/matriculas-svc matriculas-svc="$IMAGE"
+          kubectl -n "$NAMESPACE" annotate deployment/matriculas-svc \
+            kubernetes.io/change-cause="CI ${GITHUB_SHA::7} -> $IMAGE_TAG" --overwrite
+
+      - name: Esperar el rollout
+        run: kubectl -n "$NAMESPACE" rollout status deployment/matriculas-svc --timeout=300s
+
+      - name: Resumen
+        run: |
+          kubectl -n "$NAMESPACE" get deployment matriculas-svc \
+            -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+          kubectl -n "$NAMESPACE" get pods -l app=matriculas-svc
+          {
+            echo "### matriculas-svc desplegado"
+            echo "- Imagen: \`$IMAGE\`"
+            echo "- Verifica: \`curl https://<cloudfront>/api/matriculas/health\` → \"version\": \"$IMAGE_TAG\""
+          } >> "$GITHUB_STEP_SUMMARY"
