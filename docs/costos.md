@@ -4,9 +4,7 @@ Llena esta tabla cada vez que levantes (`scripts/up.sh`) o destruyas (`scripts/d
 
 | Fecha | Horas encendido | Créditos inicio (USD) | Créditos fin (USD) | Notas |
 |---|---|---|---|---|
-| AAAA-MM-DD | 0.0 | 0.00 | 0.00 | Ejemplo: up.sh + pruebas + down.sh |
-| | | | | |
-| | | | | |
+| 2026-12-04 | ~1.1 (10:43 → 11:50) | ver Learner Lab | ver Learner Lab | up.sh (18 min 29 s) + casos de uso + CI/CD + k6/HPA + alarma 5XX + down.sh --todo (14 min 10 s, 38 recursos destruidos). Costo estimado: ~0.25 USD |
 
 ## Costo aproximado por hora (us-east-1, referencia)
 
