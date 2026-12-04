@@ -6,7 +6,7 @@
 | Entrada única HTTPS | **Amazon CloudFront** | HTTPS gratis en `*.cloudfront.net`; un solo dominio para el frontend (`/*` → S3) y la API (`/api/*` → ALB) sin CORS (ADR 0003) |
 | Balanceo hacia los microservicios | **Application Load Balancer** (creado por el AWS Load Balancer Controller) | Un ALB para los 3 servicios, con enrutamiento por ruta, `target-type: ip` y health check por servicio |
 | Red | **Amazon VPC** (2 AZ, subredes públicas y privadas, **1 NAT Gateway**, Internet Gateway) | Los nodos y RDS quedan en subredes privadas. Un solo NAT para ahorrar (~0.045 USD/h) |
-| Orquestación de contenedores | **Amazon EKS** + node group administrado (2 × `t3.small`, AL2023) | Kubernetes gestionado: Deployments, Services, HPA, Ingress, probes y rollouts. El rol que ejecuta Terraform (voclabs) queda como admin por access entry |
+| Orquestación de contenedores | **Amazon EKS** + node group administrado (2 × `t3.small`, AL2023) | Kubernetes gestionado: Deployments, Services, HPA, Ingress, probes y rollouts. Recursos `aws_eks_*` directos (Learner Lab); el rol que crea el clúster (voclabs) queda como admin con `bootstrap_cluster_creator_admin_permissions` |
 | alumnos-svc / cursos-svc / matriculas-svc | Pods en **EKS** (FastAPI, Python 3.12) | Un microservicio por capacidad de negocio (ADR 0001), con 2 réplicas cada uno |
 | Escalado automático | **HPA** + metrics-server (en EKS) | matriculas-svc escala de 2 a 6 réplicas con CPU al 50 %, para la temporada de matrícula |
 | Base de datos | **Amazon RDS for PostgreSQL 16** (`db.t4g.micro`, 20 GB gp3, Single-AZ, privada) | Relacional gestionada. Un esquema por servicio en una sola instancia para ahorrar (ADR 0002) |

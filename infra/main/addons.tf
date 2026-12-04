@@ -11,7 +11,7 @@ resource "helm_release" "aws_lbc" {
   namespace  = "kube-system"
 
   set = [
-    { name = "clusterName", value = module.eks.cluster_name },
+    { name = "clusterName", value = aws_eks_cluster.this.name },
     # Se pasan explícitas para no depender de que el pod descubra la región y la VPC
     { name = "region", value = var.region },
     { name = "vpcId", value = module.vpc.vpc_id },
@@ -19,7 +19,7 @@ resource "helm_release" "aws_lbc" {
     { name = "replicaCount", value = "1" }, # t3.small admite pocos pods por nodo
   ]
 
-  depends_on = [module.eks]
+  depends_on = [aws_eks_node_group.general]
 }
 
 # ---------- External Secrets Operator ----------
@@ -38,7 +38,7 @@ resource "helm_release" "external_secrets" {
     { name = "certController.create", value = "false" },
   ]
 
-  depends_on = [module.eks]
+  depends_on = [aws_eks_node_group.general]
 }
 
 # ClusterSecretStore hacia Secrets Manager SIN bloque auth (usa LabRole del nodo).
@@ -61,5 +61,5 @@ resource "helm_release" "metrics_server" {
   version    = "3.14.0"
   namespace  = "kube-system"
 
-  depends_on = [module.eks]
+  depends_on = [aws_eks_node_group.general]
 }

@@ -70,17 +70,12 @@ data "aws_lb" "alb" {
   name  = var.alb_name
 }
 
-data "aws_cloudfront_cache_policy" "optimizada" {
-  name = "Managed-CachingOptimized"
-}
-
-data "aws_cloudfront_cache_policy" "sin_cache" {
-  name = "Managed-CachingDisabled"
-}
-
-# Reenvía query strings, cabeceras (salvo Host) y cookies al ALB
-data "aws_cloudfront_origin_request_policy" "todo_menos_host" {
-  name = "Managed-AllViewerExceptHostHeader"
+# Políticas administradas de CloudFront por ID (son fijos y globales en AWS).
+# No se buscan con data sources porque el Learner Lab niega cloudfront:ListCachePolicies.
+locals {
+  cf_cache_optimizada         = "658327ea-f89d-4fab-a63d-7e88639e58f6" # Managed-CachingOptimized
+  cf_sin_cache                = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
+  cf_todo_menos_host_cabecera = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # Managed-AllViewerExceptHostHeader (query strings, cabeceras y cookies)
 }
 
 resource "aws_cloudfront_distribution" "cdn" {
@@ -115,7 +110,7 @@ resource "aws_cloudfront_distribution" "cdn" {
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = data.aws_cloudfront_cache_policy.optimizada.id
+    cache_policy_id        = local.cf_cache_optimizada
     compress               = true
   }
 
@@ -128,8 +123,8 @@ resource "aws_cloudfront_distribution" "cdn" {
       viewer_protocol_policy   = "redirect-to-https"
       allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
       cached_methods           = ["GET", "HEAD"]
-      cache_policy_id          = data.aws_cloudfront_cache_policy.sin_cache.id
-      origin_request_policy_id = data.aws_cloudfront_origin_request_policy.todo_menos_host.id
+      cache_policy_id          = local.cf_sin_cache
+      origin_request_policy_id = local.cf_todo_menos_host_cabecera
       compress                 = true
     }
   }

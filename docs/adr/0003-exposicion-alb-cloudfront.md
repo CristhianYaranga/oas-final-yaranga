@@ -25,7 +25,9 @@ La cuenta del curso es un **Learner Lab**, donde el rol asumido `voclabs` **no p
 
 | Pieza | En una cuenta propia (diseño ideal) | En el Learner Lab (lo implementado) |
 |---|---|---|
-| Rol del clúster y de los nodos | Roles dedicados que crea el módulo EKS | Rol existente **`LabRole`** (`data "aws_iam_role" "lab"`) |
+| Rol del clúster y de los nodos | Roles dedicados que crea el módulo `terraform-aws-modules/eks` | Rol existente **`LabRole`** (`data "aws_iam_role" "lab"`) con recursos `aws_eks_cluster` / `aws_eks_node_group` directos: el módulo siempre ejecuta `iam:GetRole` sobre el rol que llama, y el lab lo **niega explícitamente** para `voclabs` |
+| Acceso de administrador a EKS | Access entries por principal | `bootstrap_cluster_creator_admin_permissions = true`: quien crea el clúster (`voclabs`) queda como admin |
+| Políticas administradas de CloudFront | `data "aws_cloudfront_cache_policy"` por nombre | IDs fijos en `locals` (el lab niega `cloudfront:ListCachePolicies`) |
 | Permisos del AWS LB Controller y de ESO | Pod Identity o IRSA con políticas mínimas | **Credenciales del nodo** (`LabRole`) leídas por IMDSv2 con `http_put_response_hop_limit = 2`; ClusterSecretStore sin `auth` |
 | CI/CD de GitHub Actions | **OIDC** + rol limitado a `repo:<owner>/<repo>:ref:refs/heads/main`, sin llaves guardadas | **Credenciales temporales del lab** en los secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` |
 

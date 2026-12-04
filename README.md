@@ -109,7 +109,7 @@ scripts/up.sh                                    # ~25-35 min; al final imprime 
 
 `scripts/deploy.sh` vuelve a aplicar solo la parte de Kubernetes, sin tocar la infraestructura.
 
-> **Cuenta: AWS Academy Learner Lab.** No se pueden crear recursos IAM, así que Terraform usa el rol existente `LabRole` (data source en `infra/main/iam.tf`) para el clúster y los nodos. Las credenciales caducan con la sesión (~4 h): si `up.sh` o `down.sh` fallan con `ExpiredToken`, renueva `~/.aws/credentials` y vuelve a ejecutarlos (son idempotentes). Si el plan o el apply rechazan `manage_master_user_password`, pon `rds_managed_password = false` en `terraform.tfvars`.
+> **Cuenta: AWS Academy Learner Lab.** No se pueden crear recursos IAM, así que Terraform usa el rol existente `LabRole` (data source en `infra/main/iam.tf`) para el clúster y los nodos. EKS se define con recursos `aws_eks_*` directos (no con el módulo oficial) porque el lab niega `iam:GetRole` sobre `voclabs`, que el módulo siempre ejecuta. Las credenciales caducan con la sesión (~4 h): si `up.sh` o `down.sh` fallan con `ExpiredToken`, renueva `~/.aws/credentials` y vuelve a ejecutarlos (son idempotentes). Si el plan o el apply rechazan `manage_master_user_password`, pon `rds_managed_password = false` en `terraform.tfvars`.
 
 > Después del apply, **confirma la suscripción de SNS** en el correo que te llega ("AWS Notification - Subscription Confirmation"). Sin ese paso no te llegan las alarmas.
 
