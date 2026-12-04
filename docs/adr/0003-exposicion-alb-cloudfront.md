@@ -1,0 +1,31 @@
+# ADR 0003: Exposición con Ingress ALB + CloudFront `/api/*` en un solo dominio
+
+- **Estado:** Aceptado · **Fecha:** 2026-12-04 · **Autor:** Cristhian Yaranga Julian
+
+## Contexto
+El frontend es estático (HTML, CSS y JS) y llama a rutas relativas `/api/...`. Los 3 microservicios corren en EKS. Se necesita HTTPS público, sin comprar dominio ni certificado, sin CORS y con el menor número de balanceadores posible.
+
+## Opciones evaluadas
+| Opción | A favor | En contra |
+|---|---|---|
+| A. Un Service `LoadBalancer` (NLB/CLB) por microservicio | Simple | 3 balanceadores (~3 × 0.0225 USD/h), 3 dominios, CORS y sin HTTPS |
+| B. Frontend en S3 + API en un ALB con un dominio distinto | Dos piezas claras | Hace falta CORS; el ALB sin certificado propio solo da HTTP (contenido mixto) |
+| C. API Gateway + VPC Link | Muy completo | Más piezas y más costo; no aporta nada para 3 servicios |
+| **D. Un Ingress ALB (AWS Load Balancer Controller) para los 3 servicios, más CloudFront con dos orígenes: S3 (OAC) para `/*` y ALB para `/api/*`** | **Un solo dominio `*.cloudfront.net` con HTTPS gratis, sin CORS y un solo ALB** | CloudFront tiene que conocer el ALB, que crea Kubernetes y no Terraform |
+
+## Decisión
+Opción **D**:
+- **Ingress** `ingressClassName: alb` con `load-balancer-name: precumbre-alb`, `group.name: precumbre`, `target-type: ip` (el tráfico va directo a la IP de cada pod) y `scheme: internet-facing`. Cada Service define su `healthcheck-path` (`/api/<svc>/health`).
+- El ALB **no reescribe rutas**, así que cada servicio sirve todo bajo su prefijo (`/api/alumnos`, `/api/cursos`, `/api/matriculas`), y `/health` responde también en `/api/<svc>/health`.
+- **Huevo y gallina:** el ALB no existe hasta que se aplica el Ingress. Lo resuelve la variable `alb_ready` (false por defecto). `up.sh` hace un primer apply, despliega en Kubernetes, espera a que el ALB esté `active` y hace un segundo apply con `alb_ready=true`. En ese segundo apply, `data "aws_lb"` encuentra el ALB por su nombre y CloudFront agrega el origen y el comportamiento `/api/*` (política *CachingDisabled* y *AllViewerExceptHostHeader*, todos los métodos). En ese mismo apply se crea la alarma de 5XX.
+- S3 queda **privado**, con Origin Access Control: solo esa distribución puede leer el bucket.
+
+## Consecuencias
+- ✅ Un único dominio HTTPS para la demostración y para la prueba de carga (`BASE_URL`).
+- ✅ El frontend no tiene ninguna URL fija: igual que en compose (nginx) y en kind (ingress-nginx).
+- ⚠️ El tramo CloudFront → ALB va por HTTP. En producción se usaría un certificado de ACM en el ALB y `https-only`.
+- ⚠️ El ALB también se puede alcanzar directamente por su DNS. Mejora pendiente: limitar su SG al *prefix list* de CloudFront o validar una cabecera secreta.
+- ⚠️ `down.sh` debe borrar el Ingress **antes** del `terraform destroy`. Si no, el ALB y sus ENIs bloquean el borrado de la VPC.
+
+## Costo
+1 ALB (~0.0225 USD/h + LCU) en lugar de 3. CloudFront con `PriceClass_100` queda dentro de la capa gratuita para el tráfico de la demostración. No hace falta Route 53 ni ACM.
