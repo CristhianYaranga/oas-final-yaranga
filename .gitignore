@@ -45,3 +45,4 @@ infra/main/backend.hcl
 
 # Capturas personales de la consola (se usan para el PDF del informe, no se publican)
 docs/evidencias/
+docs/informe-AP10-yaranga.pdf
