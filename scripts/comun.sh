@@ -53,12 +53,55 @@ verificar_credenciales() {
   warn "Las credenciales del Learner Lab caducan (~4 h): si algo falla con ExpiredToken, cópialas de nuevo a ~/.aws/credentials."
 }
 
+bucket_estado() { echo "precumbre-tfstate-$(aws sts get-caller-identity --query Account --output text)"; }
+
+# Crea (idempotente) el bucket del estado remoto con AWS CLI: versionado, AES256 y sin acceso público.
+# En el Learner Lab NO se usa Terraform para esto: el provider aws lee la configuración de Object Lock
+# de todo aws_s3_bucket y el SCP del lab niega s3:GetBucketObjectLockConfiguration.
+# (infra/bootstrap/main.tf queda como la versión Terraform equivalente para una cuenta propia.)
+crear_bucket_estado() {
+  local b; b="$(bucket_estado)"
+  if aws s3api head-bucket --bucket "$b" >/dev/null 2>&1; then
+    ok "El bucket s3://$b ya existe"
+  else
+    if [[ "$REGION" == "us-east-1" ]]; then
+      aws s3api create-bucket --bucket "$b" >/dev/null
+    else
+      aws s3api create-bucket --bucket "$b" --create-bucket-configuration "LocationConstraint=$REGION" >/dev/null
+    fi
+    ok "Bucket s3://$b creado"
+  fi
+  aws s3api put-bucket-versioning --bucket "$b" --versioning-configuration Status=Enabled
+  aws s3api put-bucket-encryption --bucket "$b" \
+    --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  aws s3api put-public-access-block --bucket "$b" --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  aws s3api put-bucket-tagging --bucket "$b" \
+    --tagging 'TagSet=[{Key=Proyecto,Value=AP10},{Key=Alumno,Value=yaranga-cristhian}]'
+  ok "Versionado, cifrado AES256 y bloqueo de acceso público aplicados"
+}
+
+# Vacía (todas las versiones) y borra el bucket del estado
+borrar_bucket_estado() {
+  local b; b="$(bucket_estado)"
+  aws s3api head-bucket --bucket "$b" >/dev/null 2>&1 || { ok "El bucket s3://$b no existe"; return; }
+  python3 - "$b" <<'EOPY'
+import json, subprocess, sys
+b = sys.argv[1]
+while True:
+    r = json.loads(subprocess.check_output(["aws", "s3api", "list-object-versions", "--bucket", b, "--max-items", "500", "--output", "json"]) or b"{}")
+    objs = [{"Key": o["Key"], "VersionId": o["VersionId"]} for k in ("Versions", "DeleteMarkers") for o in (r.get(k) or [])]
+    if not objs:
+        break
+    subprocess.check_call(["aws", "s3api", "delete-objects", "--bucket", b, "--delete", json.dumps({"Objects": objs, "Quiet": True})])
+EOPY
+  aws s3api delete-bucket --bucket "$b"
+  ok "Bucket s3://$b borrado"
+}
+
 tf_init_main() {
   local bucket
-  bucket="$(terraform -chdir="$TF_BOOT" output -raw state_bucket 2>/dev/null || true)"
-  if [[ -z "$bucket" ]]; then
-    bucket="precumbre-tfstate-$(aws sts get-caller-identity --query Account --output text)"
-  fi
+  bucket="$(bucket_estado)"
   printf 'bucket = "%s"\n' "$bucket" > "$TF_MAIN/backend.hcl"
   terraform -chdir="$TF_MAIN" init -input=false -reconfigure -backend-config=backend.hcl >/dev/null
   ok "Terraform inicializado con backend s3://$bucket"

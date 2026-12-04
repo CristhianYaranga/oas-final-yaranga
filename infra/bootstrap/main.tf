@@ -1,4 +1,6 @@
 # Bootstrap: crea el bucket S3 para el estado remoto de infra/main.
+# NOTA Learner Lab: los scripts crean este bucket con AWS CLI (scripts/comun.sh, crear_bucket_estado),
+# porque el provider aws lee la config. de Object Lock y el SCP del lab lo niega. Este stack sirve para una cuenta propia.
 # Usa estado LOCAL (ignorado por git). Se ejecuta una sola vez:
 #   terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply
 # No se destruye con scripts/down.sh (cuesta céntimos y guarda el historial del estado).

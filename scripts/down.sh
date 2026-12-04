@@ -5,7 +5,7 @@
 #   2) terraform destroy
 #   3) verifica con AWS CLI: ALB, NAT, EIP, EBS, snapshots RDS, CloudFront, EKS y ENIs huérfanas
 # Uso: scripts/down.sh            -> destruye infra/main (deja el bucket del estado, cuesta céntimos)
-#      scripts/down.sh --todo     -> además destruye el bucket del estado (infra/bootstrap)
+#      scripts/down.sh --todo     -> además borra el bucket del estado remoto
 set -euo pipefail
 source "$(dirname "$0")/comun.sh"
 INICIO=$SECONDS
@@ -69,8 +69,8 @@ paso "2/3 terraform destroy (~15-20 min; con CloudFront, 5-10 min más)"
 terraform -chdir="$TF_MAIN" destroy -input=false -auto-approve -var=alb_ready=false
 
 if $TODO; then
-  paso "Destruyendo el bucket del estado remoto (infra/bootstrap)"
-  terraform -chdir="$TF_BOOT" destroy -input=false -auto-approve
+  paso "Borrando el bucket del estado remoto"
+  borrar_bucket_estado
 fi
 
 # ---------- 3) Verificación ----------

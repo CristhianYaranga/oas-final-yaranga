@@ -16,11 +16,10 @@ warn "Esto CREA recursos con costo en AWS (EKS, NAT, RDS, ALB): ~0.25 USD/hora d
 confirmar "¿Levantar la infraestructura de PreU Cumbre en $REGION?"
 
 paso "1/7 Bootstrap: bucket S3 del estado remoto"
-terraform -chdir="$TF_BOOT" init -input=false >/dev/null
-terraform -chdir="$TF_BOOT" apply -input=false -auto-approve
+crear_bucket_estado
 tf_init_main
 
-paso "2/7 terraform apply (alb_ready=false): VPC, EKS, RDS, ECR, S3, CloudFront, add-ons"
+paso "2/7 terraform apply (alb_ready=false): VPC, EKS, RDS, ECR, add-ons (~20 min)"
 terraform -chdir="$TF_MAIN" apply -input=false -auto-approve -var=alb_ready=false
 ok "Infraestructura base lista ($(( (SECONDS - INICIO) / 60 )) min)"
 
